@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>雪山过山车 · 零点小镇</title>
+<style>
+*{box-sizing:border-box;touch-action:none;user-select:none}
+body{margin:0;background:#1b2850;color:white;font:15px "Microsoft YaHei",sans-serif;overflow:hidden}
+canvas{display:block}
+nav,footer,#hud{position:fixed;left:0;right:0;display:flex;align-items:center;justify-content:space-between;padding:clamp(14px,3vw,36px);gap:8px;pointer-events:none}
+nav{top:0;background:linear-gradient(#102249a8,transparent)}
+strong{font:700 clamp(20px,3vw,32px) STKaiti,KaiTi,serif;text-shadow:0 2px 8px #142043;letter-spacing:.1em}
+small{display:block;font:11px Georgia;letter-spacing:.28em;color:#ffdda7;margin-top:4px}
+button,a,#info,#hud span{background:#101e40cc;color:white;border:1px solid #fff6;border-radius:30px;box-shadow:0 4px 18px #11203e29;text-decoration:none;padding:11px 17px;font:inherit;pointer-events:auto}
+button,a{cursor:pointer}
+button:active,button.on{background:#e87a46}
+footer{bottom:0;background:linear-gradient(transparent,#09163566);align-items:end}
+#info{position:fixed;bottom:120px;left:50%;transform:translateX(-50%);white-space:nowrap;font-size:14px;pointer-events:none}
+#move{display:grid;grid-template-columns:repeat(3,49px);gap:5px}
+#move button{height:49px;padding:0;font-size:24px}
+[data-key=w]{grid-column:2}
+[data-key=a]{grid-column:1}
+#board{color:#3c2330;background:linear-gradient(#fff1c5,#ffbe64);font-weight:bold;min-width:120px;padding:15px}
+#hud{top:82px;justify-content:center}
+#hud span{font-variant-numeric:tabular-nums}
+#meter{position:fixed;top:0;left:0;height:4px;background:#ffda85}
+[hidden]{display:none!important}
+@media(max-width:650px){#info{bottom:142px}nav button,nav a{font-size:13px;padding:9px 12px}#hud{top:60px}}
+</style>
+<nav><div><strong>雪山过山车</strong><small>ALPINE EXPRESS</small></div><button id="view" hidden>切换视角</button><a href="/">返回小镇</a></nav>
+<div id="hud" hidden><span id="speed"></span><span id="score"></span></div>
+<div id="meter"></div>
+<div id="info">正在铺设轨道…</div>
+<footer>
+<div id="move"><button data-key="w">↑</button><button data-key="a">←</button><button data-key="s">↓</button><button data-key="d">→</button></div>
+<button id="board">走到车旁</button>
+</footer>
+<script type="module" src="/ride.js"></script>
+</html>

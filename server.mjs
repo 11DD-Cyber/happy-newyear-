@@ -9,11 +9,17 @@ const roundSize = 20;
 const roomLifetime = 12 * 60 * 60 * 1000;
 const staticFiles = new Map([
   ['/', ['index.html', 'text/html; charset=utf-8']],
+  ['/ride', ['ride.html', 'text/html; charset=utf-8']],
+  ['/ride.js', ['ride.js', 'text/javascript; charset=utf-8']],
+  ['/three.js', ['three.js', 'text/javascript; charset=utf-8']],
   ['/plaza', ['plaza.html', 'text/html; charset=utf-8']],
   ['/plaza.css', ['plaza.css', 'text/css; charset=utf-8']],
   ['/plaza.js', ['plaza.js', 'text/javascript; charset=utf-8']],
   ['/images/plaza-yier.png', ['images/plaza-yier.png', 'image/png']],
   ['/images/plaza-bubu.png', ['images/plaza-bubu.png', 'image/png']],
+  ['/images/portrait.png', ['images/portrait.png', 'image/png']],
+  ['/images/winter.png', ['images/winter.png', 'image/png']],
+  ['/sky.js', ['sky.js', 'text/javascript; charset=utf-8']],
   ['/app.js', ['app.js', 'text/javascript; charset=utf-8']],
   ['/style.css', ['style.css', 'text/css; charset=utf-8']],
   ['/manifest.webmanifest', ['manifest.webmanifest', 'application/manifest+json']],
@@ -45,6 +51,8 @@ function state(room, player) {
   const answers = round.answers[round.index] ?? [];
   const revealed = answers[0] !== undefined && answers[1] !== undefined;
   return {
+    practice: room.practice, launch: room.launch,
+    partnerHolding: room.holds[1-player] > Date.now(),
     player, code: room.code, joined: room.tokens.length === 2, round: round.id,
     midnight: room.midnight, timeZone: room.timeZone, serverTime: Date.now(),
     index: round.index, total: roundSize, question: round.questions[round.index],
@@ -74,11 +82,12 @@ async function readJson(request) {
   }
 }
 
-function createRoom(timeZone) {
+function createRoom(timeZone, practice) {
   let code;
   do { code = String(randomInt(100000, 1000000)); } while (rooms.has(code));
   const now = Date.now();
-  const room = { code, tokens: [randomUUID()], round: createRound(), activity: now, ...newYearMidnight(now, timeZone) };
+  const room = { code, practice, holds: [0, 0], launch: 0, tokens: [randomUUID()], round: createRound(), activity: now, ...newYearMidnight(now, timeZone) };
+  if (practice) room.tokens.push(randomUUID());
   rooms.set(code, room);
   return room;
 }
@@ -93,11 +102,11 @@ const server = createServer(async (request, response) => {
       return response.end(data);
     }
     if (request.method === 'POST' && path === '/api/rooms') {
-      const { timeZone } = await readJson(request);
-      const room = createRoom(timeZone);
+      const { timeZone, practice } = await readJson(request);
+      const room = createRoom(timeZone, practice === true);
       return json(response, 201, { token: room.tokens[0], state: state(room, 0) });
     }
-    const route = /^\/api\/rooms\/(\d{6})(?:\/(join|answer|next|restart))?$/.exec(path);
+    const route = /^\/api\/rooms\/(\d{6})(?:\/(join|hold|answer|next|restart))?$/.exec(path);
     if (!route) return json(response, 404, { error: '找不到这个页面。' });
     const [, code, action] = route;
     const room = rooms.get(code);
@@ -117,6 +126,15 @@ const server = createServer(async (request, response) => {
     if (request.method !== 'POST' || !action) return json(response, 405, { error: '这个操作暂不可用。' });
 
     const data = await readJson(request);
+    if (action === 'hold' && room.tokens.length === 2) {
+      const now = Date.now();
+      room.holds[player] = data.down === true ? now + 1800 : 0;
+      if (room.holds[player] && (room.practice || room.holds[1-player] > now) && now > room.launch + 9000) {
+        room.launch = now + 1200;
+        room.holds.fill(0);
+      }
+      return json(response, 200, state(room, player));
+    }
     const round = room.round;
     if (room.tokens.length < 2 || data.round !== round.id || data.index !== round.index) {
       return json(response, 200, state(room, player));
@@ -128,9 +146,11 @@ const server = createServer(async (request, response) => {
       if (action === 'answer' && (data.choice === 0 || data.choice === 1)) {
         const answers = round.answers[round.index] ??= [];
         answers[player] ??= data.choice;
+        if (room.practice) answers[1] ??= randomInt(2);
       }
       if (action === 'next' && state(room, player).answers) {
         round.ready.add(player);
+        if (room.practice) round.ready.add(1);
         if (round.ready.size === 2) {
           round.index++;
           round.ready.clear();

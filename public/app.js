@@ -1,3 +1,4 @@
+import { playShow } from './sky.js';
 const avatars = ['/images/yier.jpg', '/images/bubu.jpg'];
 const names = ['一二', '布布'];
 const screen = document.querySelector('#screen');
@@ -60,13 +61,23 @@ function portrait(value, className = '') {
   return `<img class="${className}" src="${avatars[value]}" alt="">`;
 }
 
-function pair() {
-  return `<div class="festival-pair" aria-hidden="true"><img src="/images/yier-festive.gif" alt=""><span>✦</span><img src="/images/bubu-festive.gif" alt=""></div>`;
-}
-
 function updateCountdown() {
   countdown.hidden = !game?.midnight;
   if (countdown.hidden) return;
+  if (game.joined && !game.practice && game.launch) {
+    const wait = Math.ceil((game.launch + 9000 - clockOffset - performance.now()) / 1000);
+    if (wait > 0 && seenLaunch === game.launch) {
+      ignite.disabled = true;
+      ignite.textContent = '再等 ' + wait + ' 秒就能放烟花';
+    } else if (ignite.disabled) {
+      ignite.disabled = false;
+      labelIgnite();
+    }
+  }
+  if (game.launch > seenLaunch && game.launch <= clockOffset + performance.now()) {
+    seenLaunch = game.launch;
+    if (seenLaunch + 7000 > clockOffset + performance.now()) showFireworks(false);
+  }
   const key = `${game.code}:${game.midnight}`;
   if (key !== watchedMidnight) {
     watchedMidnight = key;
@@ -95,28 +106,60 @@ function updateCountdown() {
   previousRemaining = remaining;
 }
 
-function showFireworks() {
-  if (midnightDialog.open) return;
-  const field = midnightDialog.querySelector('.fireworks');
-  const bursts = [
-    [22, 26, '#ffc680', 0], [78, 21, '#ffa6cb', 0.25],
-    [14, 65, '#a99cff', 0.55], [86, 62, '#ffdd97', 0.8],
-    [47, 15, '#c9bcff', 1.1],
-  ];
-  field.replaceChildren(...bursts.map(([x, y, color, delay]) => {
-    const burst = document.createElement('div');
-    burst.className = 'burst';
-    burst.style.cssText = `left:${x}%;top:${y}%;--spark:${color};--launch:${delay}s`;
-    for (let index = 0; index < 12; index++) {
-      const spark = document.createElement('i');
-      const angle = index * Math.PI / 6;
-      spark.style.setProperty('--x', Math.cos(angle).toFixed(3));
-      spark.style.setProperty('--y', Math.sin(angle).toFixed(3));
-      burst.append(spark);
-    }
-    return burst;
-  }));
-  midnightDialog.showModal();
+const ignite = document.querySelector('#ignite');
+let seenLaunch = 0;
+let holding = false;
+let pulse;
+
+function labelIgnite() {
+  ignite.textContent = holding ? '✧　等对方一起点亮…　✧' : game?.practice ? '✧　预演零点烟花　✧'
+    : game?.partnerHolding ? '✧　对方已按住，你也按住吧　✧' : '✧　两人一起按住放烟花　✧';
+}
+
+async function signal(down) {
+  try {
+    const result = await request('/api/rooms/' + game.code + '/hold', { down });
+    if (game && result.launch > game.launch) game.launch = result.launch;
+    if (result.launch > clockOffset + performance.now()) ignite.textContent = '✦　烟花升空中　✦';
+  } catch {
+    status.textContent = '没连上房间，请重新按住。';
+  }
+}
+function release() {
+  if (!holding) return;
+  holding = false;
+  clearInterval(pulse);
+  labelIgnite();
+  signal(false);
+}
+function hold() {
+  if (holding || !game?.joined) return;
+  if (game.practice) return;
+  holding = true;
+  labelIgnite();
+  signal(true);
+  pulse = setInterval(() => signal(true), 600);
+}
+ignite.onclick = () => { if (game?.practice) showFireworks(); };
+ignite.onpointerdown = event => {
+  ignite.setPointerCapture(event.pointerId);
+  hold();
+};
+ignite.onlostpointercapture = release;
+ignite.oncontextmenu = event => event.preventDefault();
+ignite.onkeydown = event => { if ([' ', 'Enter'].includes(event.key)) hold(); };
+ignite.onkeyup = release;
+document.addEventListener('visibilitychange', () => { if (document.hidden) release(); });
+
+function showFireworks(midnight = true) {
+  release();
+  const greeting = midnight || game.practice || game.midnight <= clockOffset + performance.now();
+  midnightDialog.querySelector('p').textContent = greeting ? '00:00' : 'FOR US';
+  midnightDialog.querySelector('h1').textContent = greeting ? '新年快乐' : '此刻，我们在一起';
+  if (!midnightDialog.open) {
+    midnightDialog.showModal();
+    playShow(midnightDialog);
+  }
 }
 
 function render() {
@@ -125,17 +168,27 @@ function render() {
   if (view === rendered) return;
   rendered = view;
   home.hidden = !game;
+  document.body.classList.toggle('landing', !game);
+  document.querySelector('header').hidden = !game;
+  document.querySelector('#mode').textContent = game?.practice ? '单人试玩' : game?.joined ? '双人房 · ' + game.code : '';
+  ignite.hidden = !game?.joined;
+  labelIgnite();
   if (!game) {
-    screen.innerHTML = `<div class="intro">${pair()}<h1>隔着屏幕<br><em>也有默契</em></h1><p>20 道题，看看你们会指向哪只熊。</p>
-      <button id="create" class="primary" ${busy ? 'disabled' : ''}>创建双人房间</button>
-      <form id="join" class="join"><label class="sr-only" for="code">六位房间码</label><input id="code" name="code" inputmode="numeric" autocomplete="off" minlength="6" maxlength="6" pattern="[0-9]{6}" placeholder="输入六位房间码" required value="${roomCode}"><button ${busy ? 'disabled' : ''}>加入</button></form>
-      <a class="plaza-link" href="/plaza">去像素广场逛逛 ↗</a></div>`;
+    const disabled = busy ? 'disabled' : '';
+    screen.innerHTML = `<div class="hero">
+      <div class="wordmark"><div class="eyebrow">✦　NEW YEAR’S EVE　✦</div>
+      <h1>零点小镇</h1><div class="dedication">两个人的跨年夜</div></div>
+      <div class="menu"><a href="/ride" class="ride-link">❄　雪山过山车　 ›</a>
+        <button id="create" class="primary" ${disabled}>✦　创建双人房间　✦</button>
+        <form id="join" class="join"><label class="sr-only" for="code">六位房间码</label><input id="code" name="code" inputmode="numeric" autocomplete="off" minlength="6" maxlength="6" pattern="[0-9]{6}" placeholder="输入六位房间码" required value="${roomCode}"><button ${disabled}>加入　›</button></form>
+        <button id="practice" ${disabled}>单人试玩</button>
+      </div></div>`;
     return;
   }
   if (!game.joined) {
     const invite = new URL('/', location.href);
     invite.searchParams.set('room', game.code);
-    screen.innerHTML = `<div class="intro"><img class="waiting-sticker" src="/images/bubu-waiting.gif" alt=""><h1>等另一只熊</h1><p>请对方打开同一个 App，输入房间码。</p>
+    screen.innerHTML = `<div class="intro"><img class="waiting-sticker" src="/images/bubu-waiting.gif" alt=""><h1>等你来赴约</h1><p>把房间码发给对方，等 TA 来碰面。</p>
       <div class="room-code" aria-label="房间码">${game.code}</div>
       <button id="copy" class="primary">复制邀请链接</button>
       <input id="invite" aria-label="邀请链接" hidden readonly value="">
@@ -158,10 +211,10 @@ function render() {
     <progress max="${game.total}" value="${game.index + 1}" aria-label="答题进度"></progress>
     <div class="question"><h1>${game.question}</h1>
     ${game.answers
-      ? `<div class="picks"><div><span>你选了</span>${portrait(game.answers[game.player])}</div><div><span>对方选了</span>${portrait(game.answers[1 - game.player])}</div></div>
+      ? `<div class="picks"><div><span>你选了</span>${portrait(game.answers[game.player])}</div><div><span>${game.practice ? '模拟选择' : '对方选了'}</span>${portrait(game.answers[1 - game.player])}</div></div>
         <div class="reaction ${same ? 'reaction-match' : ''}"><img src="${same ? '/images/match-hug.webp' : '/images/match-reaction.gif'}" alt=""><p>${good}</p></div>
         <button id="next" class="primary" ${busy || game.ready ? 'disabled' : ''}>${game.ready ? '等对方继续…' : game.index + 1 === game.total ? '查看成绩' : '下一题'}</button>`
-      : `<div class="choices">${buttons}</div><p class="feedback">${game.ownChoice !== null ? '已锁定，等对方选好就揭晓。' : '点选一只熊。'}</p>`}
+      : `<div class="choices">${buttons}</div><p class="feedback">${game.ownChoice !== null ? '已锁定，等对方选好就揭晓。' : '你觉得是谁？'}</p>`}
     </div>`;
 }
 
@@ -230,7 +283,7 @@ screen.addEventListener('submit', event => {
 screen.addEventListener('click', async event => {
   const button = event.target.closest('button');
   if (!button) return;
-  if (button.id === 'create') return act('/api/rooms', { timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone });
+  if (['create','practice'].includes(button.id)) return act('/api/rooms', { practice: button.id === 'practice', timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone });
   if (button.id === 'copy') {
     const invite = screen.querySelector('#invite');
     try {
@@ -254,7 +307,7 @@ screen.addEventListener('click', async event => {
 
 home.addEventListener('click', () => {
   if (busy) return;
-  if (!confirm('返回首页后会清除本机的房间记录，确定退出吗？')) return;
+  if (!game?.practice && !confirm('返回首页后会清除本机的房间记录，确定退出吗？')) return;
   keepSession(null);
   location.replace('/');
 });
