@@ -44,11 +44,42 @@ input{display:block;user-select:text;background:#07132a;color:#fff;padding:13px;
 #info{bottom:19px}
 @media(max-width:900px){#info{bottom:6px;font-size:11px;padding:6px 12px}footer{padding-bottom:42px}#save,#swap{top:147px;left:12px;font-size:12px;padding:9px}#portrait{top:100px;left:12px;font-size:12px;padding:9px}nav button,nav a{font-size:12px;padding:9px 11px}#hud{top:75px}#places button{font-size:12px;padding:10px}#places b{margin-left:5px}}
 @media(max-height:510px){#info{bottom:5px}#hud{top:36px}}
+#quiz{position:fixed;top:52%;transform:translateY(-50%);left:3%;width:min(32vw,384px);background:linear-gradient(145deg,#0d1b40f5,#212447e8);border:1px solid #ffd79188;border-radius:22px;padding:18px;box-shadow:0 16px 50px #03163355;backdrop-filter:blur(12px);text-align:center}
+#quiz header,.quiz-meta,.quiz-pair{display:flex;align-items:center;justify-content:space-between;gap:12px}
+#quiz header{color:#ffe29e;font-size:17px;letter-spacing:2px}
+#fold{font-size:13px;padding:6px 11px}
+.quiz-meta{margin-top:15px;font-size:13px;color:#d4ddef}
+.quiz-meta b,.quiz-pair b{color:#ffdb94}
+#quiz h2{font:600 clamp(18px,2.1vw,25px)/1.4 STKaiti,KaiTi,serif;text-wrap:balance;margin:18px 0}
+.quiz-pair{justify-content:center;gap:20px}
+.quiz-pair img{display:block;width:clamp(52px,8vw,90px);border-radius:50%;aspect-ratio:1;object-fit:cover}
+#quiz .pick{padding:4px;border:1px solid #ffdc9a}
+#quiz .chosen{box-shadow:0 0 16px #ffe48595}
+#quiz button:disabled:not(.chosen){opacity:.62}
+#quiz [data-do]:not(.pick){margin-top:12px;background:#ffdb9c;color:#41243a;width:100%}
+#quiz p{margin:9px 0 0;font-size:14px}
+#quiz:has(#quiz-page[hidden]){width:auto;top:auto;bottom:18px;transform:none;padding:8px 14px}
+#quiz:has(#quiz-page[hidden]) header span{display:none}
+body.in-wheel #right{position:fixed;right:15px;bottom:14px}
+body.in-wheel #board{font-size:13px;min-width:0;padding:10px 14px}
+@media(max-width:740px) and (orientation:portrait){
+  #quiz{top:auto;bottom:62px;left:4%;width:92%;transform:none;padding:13px 17px}
+  #quiz h2{margin:8px 0;font-size:20px}
+  .quiz-meta{margin-top:6px}
+  .quiz-pair img{width:55px}
+  #quiz:has(#quiz-page[hidden]){bottom:14px}
+}
+@media(max-height:540px){
+  #quiz{padding:9px;top:58%;max-height:74vh;overflow:auto;touch-action:pan-y}
+  #quiz h2{font-size:16px;margin:6px 0}
+  #quiz header{font-size:13px}.quiz-meta{margin-top:6px}.quiz-pair{gap:8px}.quiz-pair img{width:42px}
+}
 </style>
-<nav><div><strong>星雪乐园</strong><small>STARRY ALPS</small><span id="status"></span></div><div id="tools"><button id="view" hidden>切换视角</button><button id="invite">双人联机</button><a href="/">回小镇</a></div></nav>
+<nav><div><strong>星雪乐园</strong><small>STARRY ALPS</small><span id="status"></span></div><div id="tools"><button id="steady" hidden>极速模式</button><button id="view" hidden>切换视角</button><button id="invite">双人联机</button><a href="/">回小镇</a></div></nav>
 <div id="hud" hidden><span id="speed"></span><span id="score"></span></div>
 <button id="portrait">✧ 合照</button><button id="swap" hidden>换小猫</button><button id="save" hidden>保存照片</button><span id="midnight" hidden></span><div id="meter"></div>
 <div id="info">正在点亮雪山…</div>
+<aside id="quiz" hidden><header><span>✦ 默契大挑战</span><button id="fold">收起</button></header><div id="quiz-page">正在取题…</div></aside>
 <footer>
 <div id="move"><button data-key="w">↑</button><button data-key="a">←</button><button data-key="s">↓</button><button data-key="d">→</button></div>
 <div id="right"><div id="places"></div>

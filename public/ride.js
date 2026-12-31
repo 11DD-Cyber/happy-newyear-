@@ -1,3 +1,4 @@
+import {enterQuiz,leaveQuiz,syncQuiz,expanded} from './cabin-quiz.js';
 import {dress} from './plush.js';
 import {garden,ground} from './garden.js';
 import {connect,net} from './multiplayer.js';
@@ -78,22 +79,42 @@ function beam(a,b,r,color){
 }
 const snow=0xe4f3ff, gold='#ffdf89', steel=0x274469, red=0xb91e30;
 const path=new T.CatmullRomCurve3([
- [0,8,0],[0,8,-11],[0,15,-31],[1,37,-63],[4,40,-75],
- [12,36,-85],[22,9,-101],[32,4,-105],[49,7,-100],
+ [0,8,0],[0,8,-11],[0,15,-31],[1,49,-63],[4,55,-73],
+ [9,51,-81],[16,13,-94],[24,4,-101],[32,3,-105],[49,7,-100],
  [61,15,-78],[55,17,-58],[31,6,-35],[26,5,-15],[44,13,9],
  [65,9,30],[57,5,53],[28,9,67],[-6,24,65],[-32,27,51],
- [-52,6,36],[-65,4,12],[-64,12,-19],[-52,18,-27],[-43,12,3],
+ [-52,6,36],[-65,4,12],[-64,12,-19],[-52,19,-27],[-44,20,-14],[-43,20,4],[-42,16,19],
  [-39,7,32],[-10,8,39],[-1,8,20],[0,8,9]
 ].map(p=>V(...p)),true);
 path.arcLengthDivisions=3500;
 const length=path.getLength();
+// Anchor the heartline roll to the straight above the western forest.
+function atZ(z){
+  let i=0;
+  while(i<1000){
+    const v=path.getPointAt(i/1000);
+    if(v.x> -51&&v.x< -36&&v.z>=z&&v.z<30)return length*i/1000;
+    i++;
+  }
+  throw Error('Missing roll anchor');
+}
+const rollStart=atZ(-18),rollEnd=atZ(24);
+const reduced=matchMedia('(prefers-reduced-motion: reduce)');
+function twist(s){
+  return 2*PI*T.MathUtils.smootherstep(s,rollStart,rollEnd);
+}
 function frame(s){
   const t=((s/length)%1+1)%1, p=path.getPointAt(t), f=path.getTangentAt(t);
   const ahead=path.getTangentAt((t+2/length)%1);
-  const bank=T.MathUtils.clamp(f.clone().cross(ahead).y*4,-.65,.65);
-  const right=f.clone().cross(up).normalize().applyAxisAngle(f,-bank);
+  const bank=T.MathUtils.clamp(f.clone().cross(ahead).y*5.8,-.91,.91);
+  const right=f.clone().cross(up).normalize().applyAxisAngle(f,-bank+twist(s));
   const u=right.clone().cross(f).normalize();
   const q=new T.Quaternion().setFromRotationMatrix(new T.Matrix4().makeBasis(right,u,f.clone().negate()));
+  // Keep the riders' centre close to the axis during the inversion.
+  if(s>rollStart&&s<rollEnd){
+    const levelUp=u.clone().applyAxisAngle(f,-twist(s));
+    p.addScaledVector(levelUp,1.65).addScaledVector(u,-1.65);
+  }
   return {p,f,right,u,q};
 }
 const route=[];
@@ -101,7 +122,7 @@ for(let i=0;i<Math.ceil(length);i++){
   const {p,q,right}=frame(i*length/Math.ceil(length));
   route.push(p);
   box(null,0x643e42,...p.toArray(),2.55,.17,.29).quaternion.copy(q);
-  if(i%8===0){
+  if(i%8===0&&(i<rollStart-2||i>rollEnd+2)){
     for(const sign of [-1,1]){
       const edge=p.clone().addScaledVector(right,sign*.88);
       beam(edge,V(edge.x+sign*right.x,-.6,edge.z+sign*right.z),.18,steel);
@@ -115,6 +136,66 @@ for(const sign of [-1,1]){
     return p.addScaledVector(right,sign*.84).addScaledVector(u,.14);
   }),true);
   scene.add(new T.Mesh(new T.TubeGeometry(curve,1050,.105,8,true),paint(0xf09b43)));
+}
+// Arctic gates, an illuminated ice tube and an open roll cage.
+const gates=new T.TorusGeometry(4.52,.085,7,44);
+const railBand=new T.TorusGeometry(4.55,.22,7,44);
+function trackPoint(s,x,y){
+  const {p,right,u}=frame(s);
+  return p.addScaledVector(right,x).addScaledVector(u,y);
+}
+const tunnelStart=length*.298,tunnelEnd=tunnelStart+61;
+const tubeCenters=[];
+for(let s=tunnelStart;s<=tunnelEnd;s+=2)tubeCenters.push(trackPoint(s,0,1.6));
+const ice=new T.TubeGeometry(new T.CatmullRomCurve3(tubeCenters),60,5.12,12,false);
+scene.add(new T.Mesh(ice,new T.MeshStandardMaterial({
+  color:0x18245f,emissive:0x100f35,side:T.DoubleSide,flatShading:true,roughness:.26
+})));
+const stripColors=['#73faff','#ffe789','#ff86d4','#78adff'];
+for(const [from,to,gap] of [[tunnelStart,tunnelEnd,4],[rollStart-3,rollEnd+4,6],[125,162,8]]){
+  let j=0;
+  for(let s=from;s<to;s+=gap,j++){
+    const {p,u,q}=frame(s);
+    const center=p.addScaledVector(u,1.6);
+    const color=stripColors[Math.floor(j/3)%4];
+    shape(null,railBand,0x25416a,...center.toArray(),1.04,1.04,1).quaternion.copy(q);
+    shape(null,gates,color,...center.toArray(),1,1,1).quaternion.copy(q);
+    if(s+gap<to){
+      for(const side of [-1,1]){
+        const x=side*3.72;
+        beam(trackPoint(s,x,-.74),trackPoint(s+gap,x,-.74),.072,color);
+        beam(trackPoint(s,x,3.96),trackPoint(s+gap,x,3.96),.066,0x142a4a);
+      }
+    }
+  }
+}
+// Camera-local streaks avoid a full-screen postprocessing pass on phones.
+const trails=new Float32Array(78*6),seeds=[];
+for(let i=0;i<78;i++)seeds.push([i*2.4,random(),random()]);
+const lines=new T.BufferGeometry();
+lines.setAttribute('position',new T.BufferAttribute(trails,3));
+const streaks=new T.LineSegments(lines,new T.LineBasicMaterial({
+  color:0xc5faff,transparent:true,opacity:.43,blending:T.AdditiveBlending,depthWrite:false
+}));
+streaks.frustumCulled=false;streaks.visible=false;scene.add(streaks);
+let steady=reduced.matches;
+function labelMode(){$('steady').textContent=steady?'平稳模式':'极速模式'}
+labelMode();
+$('steady').onclick=()=>{steady=!steady;labelMode()};
+function rush(speed,distance){
+  const power=steady?0:T.MathUtils.smoothstep(speed,65,142);
+  const wide=69+power*18;
+  if(Math.abs(camera.fov-wide)>.01){camera.fov=wide;camera.updateProjectionMatrix()}
+  streaks.visible=power>.05;
+  if(!streaks.visible)return;
+  streaks.position.copy(camera.position);streaks.quaternion.copy(camera.quaternion);
+  streaks.material.opacity=.48*power;
+  seeds.forEach(([angle,phase,r],i)=>{
+    const z=1.3+((phase+distance*.095)%1)*3.8;
+    const x=Math.cos(angle)*(1.43+r)*camera.aspect,y=Math.sin(angle)*(1.43+r);
+    trails.set([x,y,-z,x,y,-z-(.36+r)*power],i*6);
+  });
+  lines.attributes.position.needsUpdate=true;
 }
 // Broken ridgelines and faceted snowfields
 for(let layer=0;layer<2;layer++){
@@ -362,6 +443,7 @@ function closest(){return places.find(id=>near(pos,id))}
 function board(){
   if(trip){
     if(!net.connected)endTrip();
+    else if(trip.id==='wheel'&&net.action!=='exit')net.action='exit';
     return;
   }
   const id=closest();
@@ -473,7 +555,7 @@ function sampleInput(dt){
   for(const btn of document.querySelectorAll('[data-key]'))btn.classList.toggle('on',keys.has(btn.dataset.key));
 }
 window.addEventListener('keydown',e=>{
-  if($('room').open||e.ctrlKey||e.altKey||e.metaKey)return;
+  if($('room').open||(e.target.closest?.('#quiz')&&e.code==='Space')||e.ctrlKey||e.altKey||e.metaKey)return;
   const key=inputMap[e.code]||inputMap['Key'+e.key.toUpperCase()];
   if(!key)return;
   e.preventDefault();
@@ -532,7 +614,12 @@ canvas.onpointermove=e=>{
   drag=[e.clientX,e.clientY];
 };
 function begin(next){
+  if(trip)endTrip();
   if(portrait)toggleView();
+  if(next.id==='wheel'){
+    document.body.classList.add('in-wheel');
+    enterQuiz();
+  }
   trip=next;lastStart=next.start;clearInput();score=0;lean=0;
   stars.forEach(star=>star.mesh.visible=true);
   for(const a of actors){
@@ -541,6 +628,14 @@ function begin(next){
   }
 }
 function endTrip(){
+  if(trip.id==='wheel'){
+    document.body.classList.remove('in-wheel');
+    leaveQuiz();camera.clearViewOffset();
+  }
+  if(trip.id==='train'){
+    camera.fov=69;camera.updateProjectionMatrix();
+    streaks.visible=false;
+  }
   hint=trip.id==='train'?'安全到站　★ '+score+' / 14':'旅程结束 · 继续逛逛吧';
   hintEnd=performance.now()+4200;
   trip=null;park.spin(0);car.position.set(0,8,0);car.rotation.set(0,0,0);
@@ -639,11 +734,22 @@ function train(frac,dt,dx){
     root.position.copy(p).addScaledVector(u,.773).addScaledVector(right,seat(i)+.12*axis);
     root.quaternion.copy(q);root.rotateZ(-axis*.244);
   });
-  camera.up.copy(u);
+  const cameraUp=steady?u.clone().applyAxisAngle(f,-twist(distance)):u;
+  camera.up.copy(cameraUp);
   const shift=first?seat(net.player)+lean*.43:lean*.35;
   camera.position.copy(p).addScaledVector(u,first?2.12:3.75).addScaledVector(f,first?.39:-5.82).addScaledVector(right,shift);
-  const target=frame(distance+(first?6:4));
-  camera.lookAt(target.p.addScaledVector(target.u,first?1.57:1.05).addScaledVector(right,shift));
+  const lookDistance=distance+(first?6:4);
+  const target=frame(lookDistance);
+  if(steady){
+    // Stabilize the horizon without changing the physical car or its timing.
+    if(first){
+      camera.position.copy(p).addScaledVector(u,2.12).addScaledVector(f,.55).addScaledVector(right,shift);
+      camera.lookAt(camera.position.clone().addScaledVector(f,6).addScaledVector(cameraUp,-.42));
+    }else{
+      camera.position.copy(path.getPointAt(distance/length)).addScaledVector(cameraUp,3.75).addScaledVector(f,-5.82);
+      camera.lookAt(path.getPointAt(lookDistance/length%1).addScaledVector(cameraUp,1.05));
+    }
+  }else camera.lookAt(target.p.addScaledVector(target.u,first?1.57:1.05).addScaledVector(right,shift));
   for(const star of stars){
     if(star.mesh.visible&&Math.abs(star.at-distance)<3&&star.side*lean>.38){
       star.mesh.visible=false;score++;
@@ -651,9 +757,20 @@ function train(frac,dt,dx){
     }
   }
   $('score').textContent='★  '+score+' / 14';
-  $('speed').textContent=Math.round((samples[index+1]-samples[index])*samples.length/34*3.6)+' km/h';
+  const rate=net.connected?1:1+.46*(Number(keys.has('w'))-Number(keys.has('s')));
+  const speed=(samples[index+1]-samples[index])*(samples.length-1)/34*3.6*rate;
+  $('speed').textContent=Math.round(speed)+' km/h';
+  rush(speed,distance);
+  const stage=distance>rollStart-18&&distance<rollEnd?'星环翻转':distance>tunnelStart-12&&distance<tunnelEnd?'极光隧道':
+    distance>85&&distance<141?'冰湖俯冲':distance>length-27?'即将到站':'';
+  if(stage)$('info').textContent=stage;
 }
 function wheel(frac){
+  if(expanded()){
+    const mobile=innerWidth<=740&&innerHeight>innerWidth;
+    const shift=mobile?Math.min(innerHeight*.22,$('quiz').offsetHeight*.57):0;
+    camera.setViewOffset(innerWidth,innerHeight,mobile?0:-Math.min(innerWidth*.166,192),shift,innerWidth,innerHeight);
+  }else if(camera.view?.enabled)camera.clearViewOffset();
   park.spin(frac-Math.sin(frac*2*PI)/(2*PI));
   const center=park.cabin.position;
   actors.forEach(({root},i)=>{
@@ -714,18 +831,24 @@ renderer.setAnimationLoop(()=>{
   if(trip?.id==='train'&&!net.connected&&now>trip.start){
     trip.start+=dt*1000*dz*.46;
   }
-  if(trip&&now>=trip.start+stations[trip.id].duration)endTrip();
+  if(trip?.id==='wheel'){
+    if(net.connected&&!net.state?.trip)endTrip();
+    else syncQuiz();
+  }else if(trip&&now>=trip.start+stations[trip.id].duration)endTrip();
   for(const g of bursts)g.visible=false;
   $('portrait').hidden=$('flight').hidden=!!trip;
   $('swap').hidden=net.connected||!!trip||portrait;
   $('view').hidden=!trip||trip.id==='show';
-  $('hud').hidden=trip?.id!=='train';
+  $('steady').hidden=$('hud').hidden=trip?.id!=='train';
+  $('invite').hidden=!!trip;
   for(const k of ['w','s'])document.querySelector('[data-key='+k+']').style.visibility=trip&&net.connected?'hidden':'visible';
   $('move').hidden=!!trip&&trip.id!=='train';
   $('info').hidden=false;
   if(trip){
-    const frac=Math.max(0,(now-trip.start)/stations[trip.id].duration);
-    $('places').hidden=true;$('board').hidden=net.connected;$('board').textContent='返回乐园';
+    const progress=Math.max(0,(now-trip.start)/stations[trip.id].duration);
+    const frac=trip.id==='wheel'?progress%1:progress;
+    $('places').hidden=true;$('board').hidden=net.connected&&trip.id!=='wheel';$('board').textContent=trip.id==='wheel'&&net.connected?'一起下车':'返回乐园';
+    $('info').hidden=trip.id==='wheel';
     $('info').textContent=now<trip.start?'即将出发':trip.id==='train'?(net.connected?'左右倾身收星 · V 切换视角':'左右摘星 · 上下变速 · V 切换视角'):stations[trip.id].title;
     $('meter').style.width=100*frac+'%';
     for(const a of actors){a.shadow.visible=false;a.body.rotation.z=0;flutter(a,false,t);a.wings.forEach(w=>w.visible=false)}

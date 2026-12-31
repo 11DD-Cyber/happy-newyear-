@@ -10,7 +10,7 @@ const roundSize = 20;
 const roomLifetime = 12 * 60 * 60 * 1000;
 const staticFiles = new Map([
   ['/', ['index.html', 'text/html; charset=utf-8']],
-  ...['park.js','plush.js','gltf.js','garden.js','multiplayer.js'].map(name=>['/'+name,[name,'text/javascript; charset=utf-8']]),
+  ...['park.js','cabin-quiz.js','plush.js','gltf.js','garden.js','multiplayer.js'].map(name=>['/'+name,[name,'text/javascript; charset=utf-8']]),
   ['/park.glb',['park.glb','model/gltf-binary']],
   ['/ride', ['ride.html', 'text/html; charset=utf-8']],
   ['/ride.js', ['ride.js', 'text/javascript; charset=utf-8']],
@@ -129,7 +129,11 @@ const server = createServer(async (request, response) => {
     if (request.method !== 'POST' || !action) return json(response, 405, { error: '这个操作暂不可用。' });
 
     const data = await readJson(request);
-    if (action === 'park') return json(response,200,syncPark(room,player,data));
+    if (action === 'park') {
+      const park = syncPark(room,player,data);
+      if (park.trip?.id === 'wheel') park.quiz = state(room,player);
+      return json(response,200,park);
+    }
     if (action === 'hold' && room.tokens.length === 2) {
       const now = Date.now();
       room.holds[player] = data.down === true ? now + 1800 : 0;

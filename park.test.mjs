@@ -37,3 +37,15 @@ test('midnight show overrides a trip and releases both players',()=>{
   assert.deepEqual(syncPark(r,1,{},r.midnight+30).trip,{id:'show',start:r.midnight});
   assert.equal(syncPark(r,0,{},r.midnight+13000).trip,null);
 });
+test('wheel keeps rotating across laps and lets either rider exit together',()=>{
+  const r=room();
+  syncPark(r,0,walk('wheel'),10000);
+  const ride=syncPark(r,1,walk('wheel'),10100).trip;
+  for(let t=11100;t<97000;t+=1000){
+    assert.deepEqual(syncPark(r,0,{},t).trip,ride);
+    assert.deepEqual(syncPark(r,1,{},t).trip,ride);
+  }
+  assert.deepEqual(syncPark(r,1,{action:'exit',tripStart:ride.start-1},98000).trip,ride);
+  assert.equal(syncPark(r,1,{action:'exit',tripStart:ride.start},99000).trip,null);
+  assert.equal(syncPark(r,0,{},99100).trip,null);
+});

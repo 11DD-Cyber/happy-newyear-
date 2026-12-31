@@ -7,7 +7,11 @@ export function syncPark(room, i, data, now=Date.now()) {
     park.people.forEach(p=>p.ready=null);
   }
   const other=park.people[1-i], me=park.people[i];
-  if(park.trip && park.trip.start+stations[park.trip.id].duration<=now) park.trip=null;
+  // Continue circling while the cabin is occupied. Ignore exits from older rides.
+  if(park.trip?.id==='wheel'){
+    const expired=now-Math.max(me.seen,other.seen)>stations.wheel.duration;
+    if(expired || (data.action==='exit' && data.tripStart===park.trip.start))park.trip=null;
+  }else if(park.trip && park.trip.start+stations[park.trip.id].duration<=now)park.trip=null;
   if(now-other.seen>4500) other.ready=null;
   if(!park.trip){
     const air=inSky(data.x,data.z,data.height);

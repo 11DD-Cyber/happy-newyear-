@@ -60,7 +60,7 @@ export function connect(pos){
     try{
       const res=await fetch('/api/rooms/'+session.code+'/park',{
         method:'POST',headers:{Authorization:'Bearer '+session.token,'Content-Type':'application/json'},
-        body:JSON.stringify(initialized?{...pos,action}:{}),signal:AbortSignal.timeout(3500)
+        body:JSON.stringify(initialized?{...pos,action,tripStart:net.state?.trip?.start}:{}),signal:AbortSignal.timeout(3500)
       });
       if([401,404].includes(res.status))return clear();
       if(!res.ok)throw Error();
@@ -78,4 +78,28 @@ export function connect(pos){
     setTimeout(tick,Math.max(18,110-(Date.now()-start)));
   }
   tick();
+}
+
+let demo;
+export async function cabinRequest(action, body){
+  if(!session&&!demo){
+    const res=await fetch('/api/rooms',{
+      method:'POST',headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({practice:true,timeZone:Intl.DateTimeFormat().resolvedOptions().timeZone})
+    });
+    if(!res.ok)throw Error();
+    const data=await res.json();
+    demo={code:data.state.code,token:data.token};
+    return data.state;
+  }
+  const room=session||demo;
+  const res=await fetch('/api/rooms/'+room.code+(action?'/'+action:''),{
+    method:action?'POST':'GET',headers:{Authorization:'Bearer '+room.token,'Content-Type':'application/json'},
+    body:action?JSON.stringify(body):undefined,signal:AbortSignal.timeout(5500)
+  });
+  if(!res.ok){
+    if(!session&&res.status===404)demo=null;
+    throw Error();
+  }
+  return res.json();
 }
