@@ -9,6 +9,11 @@ const roundSize = 20;
 const roomLifetime = 12 * 60 * 60 * 1000;
 const staticFiles = new Map([
   ['/', ['index.html', 'text/html; charset=utf-8']],
+  ['/plaza', ['plaza.html', 'text/html; charset=utf-8']],
+  ['/plaza.css', ['plaza.css', 'text/css; charset=utf-8']],
+  ['/plaza.js', ['plaza.js', 'text/javascript; charset=utf-8']],
+  ['/images/plaza-yier.png', ['images/plaza-yier.png', 'image/png']],
+  ['/images/plaza-bubu.png', ['images/plaza-bubu.png', 'image/png']],
   ['/app.js', ['app.js', 'text/javascript; charset=utf-8']],
   ['/style.css', ['style.css', 'text/css; charset=utf-8']],
   ['/manifest.webmanifest', ['manifest.webmanifest', 'application/manifest+json']],

@@ -75,6 +75,7 @@ p { color: var(--muted); line-height: 1.65; }
 .primary:disabled { opacity: .58; }
 .intro .primary { margin-top: 9px; }
 .join { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 9px; margin-top: 13px; }
+.plaza-link { display: inline-block; margin-top: 18px; color: var(--accent); font-size: .86rem; text-underline-offset: 4px; }
 input, .join button { border: 1px solid var(--border); min-width: 0; border-radius: 14px; background: #ffffff0a; color: #fff; padding: 9px 12px; }
 input::placeholder { color: var(--muted); opacity: 1; }
 #invite { width: 100%; margin-top: 12px; }

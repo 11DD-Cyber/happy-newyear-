@@ -128,7 +128,8 @@ function render() {
   if (!game) {
     screen.innerHTML = `<div class="intro">${pair()}<h1>隔着屏幕<br><em>也有默契</em></h1><p>20 道题，看看你们会指向哪只熊。</p>
       <button id="create" class="primary" ${busy ? 'disabled' : ''}>创建双人房间</button>
-      <form id="join" class="join"><label class="sr-only" for="code">六位房间码</label><input id="code" name="code" inputmode="numeric" autocomplete="off" minlength="6" maxlength="6" pattern="[0-9]{6}" placeholder="输入六位房间码" required value="${roomCode}"><button ${busy ? 'disabled' : ''}>加入</button></form></div>`;
+      <form id="join" class="join"><label class="sr-only" for="code">六位房间码</label><input id="code" name="code" inputmode="numeric" autocomplete="off" minlength="6" maxlength="6" pattern="[0-9]{6}" placeholder="输入六位房间码" required value="${roomCode}"><button ${busy ? 'disabled' : ''}>加入</button></form>
+      <a class="plaza-link" href="/plaza">去像素广场逛逛 ↗</a></div>`;
     return;
   }
   if (!game.joined) {
