@@ -240,6 +240,6 @@ export async function garden(scene,paint,shape,box,ball,beam,poleG,glowMap){
     });
   }
   spin(0);
-  return {model,spin,cabin:gondolas[0]};
+  return {model,spin,cabin:gondolas[0],gondolas};
 }
 const {sin,cos}=Math;

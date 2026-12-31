@@ -325,7 +325,7 @@ const flurry=new T.Points(snowGeo,new T.PointsMaterial({size:.075,color:0xffffff
 scene.add(flurry);
 
 const pos=spawn(0), keys=new Set();
-let trip=null, pathTo=[], orbit=0, elevation=.149, first=false, lean=0, score=0, lastStart=0, hint='', hintEnd=0;
+let trip=null, orbit=0, elevation=.149, first=false, lean=0, score=0, lastStart=0, hint='', hintEnd=0;
 $('swap').hidden=net.connected;
 $('swap').onclick=()=>{
   if(net.connected||trip)return;
@@ -336,22 +336,27 @@ const places=Object.keys(stations);
 for(const id of places){
   const button=document.createElement('button');
   button.innerHTML=stations[id].title+'<b></b>';button.id=id;
-  button.onclick=()=>navigate(id);
+  button.title='传送到'+stations[id].title;
+  button.onclick=()=>teleport(id);
   $('places').append(button);
 }
-function navigate(id){
-  const goal=stations[id];
-  const queue=[{x:Math.round(pos.x),z:Math.round(pos.z),steps:[]}],seen=new Set();
-  for(const node of queue){
-    const {x,z,steps}=node;
-    if(Math.hypot(goal.x-x,goal.z-z)<.81){pathTo=steps;return}
-    for(const [i,j] of [[1,0],[-1,0],[0,1],[0,-1],[1,1],[1,-1],[-1,1],[-1,-1]]){
-      const key=(x+i)+':'+(z+j);
-      if(!seen.has(key)&&allowed(x+i,z+j)&&allowed(x+i/2,z+j/2)){
-        seen.add(key);queue.push({x:x+i,z:z+j,steps:[...steps,[x+i,z+j]]});
-      }
-    }
-  }
+function teleport(id){
+  if(trip || $('room').open)return;
+  const station=stations[id], train=id==='train';
+  const offset=net.connected?(net.player? .81 : -.81):0;
+  clearInput();
+  if(portrait)toggleView();
+  landing=false;
+  climbTo=0;
+  orbit=train?-PI/2:0;
+  elevation=.24;
+  Object.assign(pos,{
+    x:station.x+(train?0:offset),z:station.z+(train?offset:0),
+    yaw:orbit,height:0
+  });
+  net.action='cancel';
+  hint='已到达 · '+station.title;
+  hintEnd=performance.now()+1450;
 }
 function closest(){return places.find(id=>near(pos,id))}
 function board(){
@@ -361,9 +366,8 @@ function board(){
   }
   const id=closest();
   if(!id)return;
-  pathTo=[];
   if(net.connected){
-    net.action=net.state?.people[net.player].ready?'cancel':id;
+    net.action=net.state?.people[net.player].ready===id&&net.action!=='cancel'?'cancel':id;
   }else begin({id,start:Date.now()+400});
 }
 let landing=false, climbTo=0, portrait=false;
@@ -386,7 +390,7 @@ $('save').onclick=()=>{
 function fly(){
   if(trip||net.connected&&!net.state)return;
   if(portrait)toggleView();
-  pathTo=[];net.action='cancel';
+  net.action='cancel';
   if(!pos.height){pos.height=.02;climbTo=8;landing=false}
   else {landing=!landing;climbTo=0}
 }
@@ -448,37 +452,88 @@ function flutter(a,air,t){
   a.trail.geometry.attributes.position.needsUpdate=true;
   a.trail.frustumCulled=false;
 }
-const key=e=>({arrowleft:'a',arrowright:'d',arrowup:'w',arrowdown:'s'}[e.key.toLowerCase()]||e.key.toLowerCase());
-onkeydown=e=>{
-  if($('room').open)return;
-  if(key(e)==='f'&&!e.repeat)fly();
-  else if(e.code==='Space'){e.preventDefault();if(pos.height)keys.add('up');else if(!e.repeat)board()}
-  else if(e.key==='Shift')keys.add('down');
-  else if(key(e)==='v'&&!e.repeat)first=!first;
-  else keys.add(key(e));
-};
-onkeyup=e=>keys.delete(e.code==='Space'?'up':e.key==='Shift'?'down':key(e));
-onblur=()=>keys.clear();
+// Keep taps that begin and end between frames. Poll held keys for continuous movement.
+const inputMap={KeyW:'w',KeyA:'a',KeyS:'s',KeyD:'d',ArrowUp:'w',ArrowDown:'s',ArrowLeft:'a',ArrowRight:'d',Space:'up',ShiftLeft:'down',ShiftRight:'down',KeyF:'f',KeyV:'v'};
+const held=new Map(),taps=new Map();
+function press(source,key){
+  held.set(source,key);
+  if('wasd'.includes(key)&&!trip)taps.set(key,.115);
+}
+function clearInput(){
+  held.clear();taps.clear();keys.clear();
+}
+function sampleInput(dt){
+  keys.clear();
+  for(const key of held.values())keys.add(key);
+  for(const [key,time] of taps){
+    keys.add(key);
+    if(time<=dt)taps.delete(key);
+    else taps.set(key,time-dt);
+  }
+  for(const btn of document.querySelectorAll('[data-key]'))btn.classList.toggle('on',keys.has(btn.dataset.key));
+}
+window.addEventListener('keydown',e=>{
+  if($('room').open||e.ctrlKey||e.altKey||e.metaKey)return;
+  const key=inputMap[e.code]||inputMap['Key'+e.key.toUpperCase()];
+  if(!key)return;
+  e.preventDefault();
+  if(e.repeat)return;
+  if(key==='f')fly();
+  else if(key==='v')first=!first;
+  else if(key==='up'&&!pos.height)board();
+  else press(e.code||key,key);
+},true);
+window.addEventListener('keyup',e=>held.delete(e.code||e.key.toLowerCase()),true);
+window.addEventListener('blur',clearInput);
+document.addEventListener('visibilitychange',clearInput);
+$('invite').addEventListener('click',clearInput);
 for(const btn of document.querySelectorAll('[data-key]')){
-  btn.onpointerdown=e=>{btn.setPointerCapture(e.pointerId);keys.add(btn.dataset.key)};
-  btn.onlostpointercapture=()=>keys.delete(btn.dataset.key);
+  btn.onpointerdown=e=>{btn.setPointerCapture(e.pointerId);press(e.pointerId,btn.dataset.key)};
+  btn.onlostpointercapture=e=>held.delete(e.pointerId);
   btn.oncontextmenu=e=>e.preventDefault();
 }
 $('board').onclick=board;
 $('view').onclick=()=>first=!first;
 const canvas=renderer.domElement;
-let drag;
-canvas.onpointerdown=e=>{canvas.setPointerCapture(e.pointerId);drag=[e.clientX,e.clientY]};
+// Pick the wheel, carriage or compass without stealing camera drags.
+const ray=new T.Raycaster();
+const wheelTarget=new T.Mesh(new T.CircleGeometry(9.45,48),new T.MeshBasicMaterial({side:T.DoubleSide}));
+wheelTarget.position.set(-22,ground+12.08,-8);wheelTarget.updateMatrixWorld();
+const launchPad=new T.Mesh(new T.CircleGeometry(2.35,48),wheelTarget.material);
+launchPad.rotation.x=-PI/2;launchPad.position.set(-11,ground+.03,6);launchPad.updateMatrixWorld();
+function pick(e){
+  if(trip||portrait)return;
+  const rect=canvas.getBoundingClientRect();
+  ray.setFromCamera({x:(e.clientX-rect.left)*2/rect.width-1,y:1-(e.clientY-rect.top)*2/rect.height},camera);
+  const hit=ray.intersectObjects([car,wheelTarget,launchPad,...park.gondolas],true)[0];
+  if(!hit)return;
+  if(hit.object===launchPad)return 'show';
+  for(let obj=hit.object;obj;obj=obj.parent)if(obj===car)return 'train';
+  return 'wheel';
+}
+let drag,dragStart;
+canvas.onpointerup=e=>{
+  if(dragStart&&drag) {
+    const id=pick(e);
+    if(id)teleport(id);
+  }
+};
+canvas.onpointerdown=e=>{canvas.setPointerCapture(e.pointerId);drag=dragStart=[e.clientX,e.clientY]};
 canvas.onlostpointercapture=()=>drag=null;
 canvas.onpointermove=e=>{
-  if(!drag||trip)return;
+  if(!drag){canvas.style.cursor=pick(e)?'pointer':'grab';return}
+  if(trip)return;
+  if(dragStart){
+    if(Math.hypot(e.clientX-dragStart[0],e.clientY-dragStart[1])<6)return;
+    dragStart=null;
+  }
   orbit-=(e.clientX-drag[0])*.006;
   elevation=T.MathUtils.clamp(elevation+(e.clientY-drag[1])*.004,.05,.82);
   drag=[e.clientX,e.clientY];
 };
 function begin(next){
   if(portrait)toggleView();
-  trip=next;lastStart=next.start;pathTo=[];score=0;lean=0;
+  trip=next;lastStart=next.start;clearInput();score=0;lean=0;
   stars.forEach(star=>star.mesh.visible=true);
   for(const a of actors){
     a.feet.forEach(foot=>{foot.position.z=0;foot.position.y=0});
@@ -494,21 +549,13 @@ function endTrip(){
   pos.lean=0;
 }
 function walk(dt,dx,dz,t){
-  if(dx||dz){pathTo=[];if(portrait)toggleView()}
+  if((dx||dz)&&portrait)toggleView();
   if(pos.height)flight(dt,dx,dz);
-  else {
-  const step=V(dx,0,dz).applyAxisAngle(up,orbit);
-  if(pathTo.length){
-    const [x,z]=pathTo[0];
-    step.set(x-pos.x,0,z-pos.z);
-    if(step.length()<.33)pathTo.shift();
-  }
-  if(step.lengthSq()>.001){
-    step.normalize().multiplyScalar(dt*5.25);
+  else if(dx||dz){
+    const step=V(dx,0,dz).applyAxisAngle(up,orbit).normalize().multiplyScalar(dt*5.25);
     pos.yaw=Math.atan2(-step.x,-step.z);
     if(allowed(pos.x+step.x,pos.z))pos.x+=step.x;
     if(allowed(pos.x,pos.z+step.z))pos.z+=step.z;
-  }
   }
   actors.forEach(({root,body,feet,shadow},i)=>{
     const p=i===net.player?pos:net.state?.people[i];
@@ -564,13 +611,13 @@ function walk(dt,dx,dz,t){
     $(k).lastChild.textContent=peer?.ready===k?'等你':distance+' m';
     $(k).classList.toggle('on',id===k);
   }
-  $('places').hidden=!!pos.height||portrait;
-  $('board').hidden=!id||!!pathTo.length||portrait;
+  $('places').hidden=portrait;
+  $('board').hidden=!id||portrait;
   $('fly').textContent=pos.height?(landing?'取消降落':'降落'):'✦ 展翅飞行';
   $('ascend').hidden=$('descend').hidden=!pos.height;
-  $('board').textContent=me?.ready?'取消准备':id?(net.connected?'准备 · ':'体验 · ')+stations[id].title:'';
+  $('board').textContent=me?.ready&&me.ready===id&&net.action!=='cancel'?'取消准备':id?(net.connected?'准备 · ':'体验 · ')+stations[id].title:'';
   $('info').textContent=portrait?'星雪纪念照':pos.height?(landing?'正在返回安全落点':Math.round(pos.height)+' m　·　'+(innerWidth<680?'拖动转向':'空格上升　Shift 下降　F 降落')):me?.ready?'已准备，等对方到这里确认':peer?.ready?'对方在等你 · '+stations[peer.ready].title:
-    performance.now()<hintEnd?hint:pathTo.length?'正在前往 · 移动可取消':innerWidth<680?'拖动转视角 · 点设施自动前往':'WASD 移动　·　拖动转视角　·　点设施前往';
+    performance.now()<hintEnd?hint:innerWidth<680?'拖动转视角 · 点设施传送':'WASD 移动　·　拖动转视角　·　点设施传送';
 }
 // Integrate downhill acceleration once, then sample the same timeline on both devices.
 const samples=[0];
@@ -653,6 +700,7 @@ const clock=new T.Clock();
 connect(pos);
 renderer.setAnimationLoop(()=>{
   const dt=Math.min(clock.getDelta(),.08), t=clock.elapsedTime,now=Date.now()+net.offset;
+  sampleInput(dt);
   const dx=Number(keys.has('d'))-Number(keys.has('a')), dz=Number(keys.has('s'))-Number(keys.has('w'));
   if(net.state?.trip&&net.state.trip.start>lastStart)begin(net.state.trip);
   const until=net.state?.midnight-now;
