@@ -19,6 +19,10 @@ npm start
 
 房间保存在运行中的后端内存里。重启后端或超过 12 小时无人访问房间，旧房间会失效。
 
+## 跨年倒计时
+
+房间按房主创建时所在的时区计算下一次 1 月 1 日零点。等待加入、答题和结算时都能看到同一个倒计时。到点会出现烟花和新年祝福，关闭后可以继续当前那一题。
+
 ## 构建 APK
 
 在装有 Android SDK 36 和兼容 Gradle 的 JDK 的电脑上，进入 `android` 目录运行 `./gradlew assembleDebug`（Windows 使用 `gradlew.bat assembleDebug`）。APK 在 `android/app/build/outputs/apk/debug/app-debug.apk`。

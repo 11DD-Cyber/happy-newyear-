@@ -3,6 +3,11 @@ const names = ['一二', '布布'];
 const screen = document.querySelector('#screen');
 const status = document.querySelector('#status');
 const home = document.querySelector('#home');
+const countdown = document.querySelector('#countdown');
+const countdownTitle = document.querySelector('#countdown-title');
+const countdownTime = document.querySelector('#countdown-time');
+const countdownZone = document.querySelector('#countdown-zone');
+const midnightDialog = document.querySelector('#midnight');
 const storedRoom = 'new-year-room';
 const query = new URLSearchParams(location.search);
 const roomCode = /^\d{6}$/.test(query.get('room') ?? '') ? query.get('room') : '';
@@ -12,6 +17,10 @@ let busy = false;
 let timer;
 let actionVersion = 0;
 let rendered = '';
+let clockOffset = Date.now() - performance.now();
+let watchedMidnight = '';
+let previousRemaining = null;
+const celebrations = new Set();
 
 try {
   const saved = JSON.parse(localStorage.getItem(storedRoom));
@@ -31,6 +40,7 @@ function keepSession(value) {
 }
 
 async function request(path, body) {
+  const start = performance.now();
   const headers = {};
   if (session) headers.Authorization = 'Bearer ' + session.token;
   if (body !== undefined) headers['Content-Type'] = 'application/json';
@@ -41,6 +51,8 @@ async function request(path, body) {
   });
   const data = await response.json();
   if (!response.ok) throw Object.assign(new Error(data.error), { status: response.status });
+  const serverTime = (data.state ?? data).serverTime;
+  if (Number.isFinite(serverTime)) clockOffset = serverTime - (start + performance.now()) / 2;
   return data;
 }
 
@@ -52,8 +64,64 @@ function pair() {
   return `<div class="pair" aria-hidden="true">${portrait(0)}<span>✦</span>${portrait(1)}</div>`;
 }
 
+function updateCountdown() {
+  countdown.hidden = !game?.midnight;
+  if (countdown.hidden) return;
+  const key = `${game.code}:${game.midnight}`;
+  if (key !== watchedMidnight) {
+    watchedMidnight = key;
+    previousRemaining = null;
+    const zoneName = new Intl.DateTimeFormat('zh-CN', { timeZone: game.timeZone, timeZoneName: 'short' })
+      .formatToParts(game.midnight).find(part => part.type === 'timeZoneName')?.value;
+    countdownZone.textContent = '房主当地零点 · ' + (zoneName ?? game.timeZone);
+  }
+
+  const remaining = game.midnight - (clockOffset + performance.now());
+  const seconds = Math.max(0, Math.ceil(remaining / 1000));
+  const days = Math.floor(seconds / 86400);
+  const hours = Math.floor(seconds / 3600) % 24;
+  const minutes = Math.floor(seconds / 60) % 60;
+  const clock = [hours, minutes, seconds % 60].map(value => String(value).padStart(2, '0')).join(':');
+  const display = (days ? days + ' 天 ' : '') + clock;
+  const label = remaining > 0 ? '跨年倒计时' : '新年快乐';
+  if (countdownTime.textContent !== display) countdownTime.textContent = display;
+  if (countdownTitle.textContent !== label) countdownTitle.textContent = label;
+  countdown.classList.toggle('final-seconds', seconds > 0 && seconds <= 10);
+  const justReachedMidnight = remaining <= 0 && (previousRemaining > 0 || remaining >= -120_000);
+  if (justReachedMidnight && !celebrations.has(key)) {
+    celebrations.add(key);
+    showFireworks();
+  }
+  previousRemaining = remaining;
+}
+
+function showFireworks() {
+  if (midnightDialog.open) return;
+  const field = midnightDialog.querySelector('.fireworks');
+  const bursts = [
+    [22, 26, '#ffc680', 0], [78, 21, '#ffa6cb', 0.25],
+    [14, 65, '#a99cff', 0.55], [86, 62, '#ffdd97', 0.8],
+    [47, 15, '#c9bcff', 1.1],
+  ];
+  field.replaceChildren(...bursts.map(([x, y, color, delay]) => {
+    const burst = document.createElement('div');
+    burst.className = 'burst';
+    burst.style.cssText = `left:${x}%;top:${y}%;--spark:${color};--launch:${delay}s`;
+    for (let index = 0; index < 12; index++) {
+      const spark = document.createElement('i');
+      const angle = index * Math.PI / 6;
+      spark.style.setProperty('--x', Math.cos(angle).toFixed(3));
+      spark.style.setProperty('--y', Math.sin(angle).toFixed(3));
+      burst.append(spark);
+    }
+    return burst;
+  }));
+  midnightDialog.showModal();
+}
+
 function render() {
-  const view = JSON.stringify({ game, busy });
+  updateCountdown();
+  const view = JSON.stringify({ game, busy }, (key, value) => key === 'serverTime' ? undefined : value);
   if (view === rendered) return;
   rendered = view;
   home.hidden = !game;
@@ -160,7 +228,7 @@ screen.addEventListener('submit', event => {
 screen.addEventListener('click', async event => {
   const button = event.target.closest('button');
   if (!button) return;
-  if (button.id === 'create') return act('/api/rooms');
+  if (button.id === 'create') return act('/api/rooms', { timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone });
   if (button.id === 'copy') {
     const invite = screen.querySelector('#invite');
     try {
@@ -189,6 +257,8 @@ home.addEventListener('click', () => {
   location.replace('/');
 });
 
+document.querySelector('#back-to-game').addEventListener('click', () => midnightDialog.close());
+setInterval(updateCountdown, 125);
 render();
 if (session) refresh();
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {});

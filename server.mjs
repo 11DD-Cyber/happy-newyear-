@@ -1,6 +1,7 @@
 import { createServer } from 'node:http';
 import { randomInt, randomUUID } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
+import { newYearMidnight } from './midnight.mjs';
 
 const questions = JSON.parse(await readFile(new URL('./questions.json', import.meta.url), 'utf8'));
 const rooms = new Map();
@@ -33,6 +34,7 @@ function state(room, player) {
   const revealed = answers[0] !== undefined && answers[1] !== undefined;
   return {
     player, code: room.code, joined: room.tokens.length === 2, round: round.id,
+    midnight: room.midnight, timeZone: room.timeZone, serverTime: Date.now(),
     index: round.index, total: roundSize, question: round.questions[round.index],
     ownChoice: answers[player] ?? null, answers: revealed ? answers : null,
     ready: round.ready.has(player),
@@ -60,10 +62,11 @@ async function readJson(request) {
   }
 }
 
-function createRoom() {
+function createRoom(timeZone) {
   let code;
   do { code = String(randomInt(100000, 1000000)); } while (rooms.has(code));
-  const room = { code, tokens: [randomUUID()], round: createRound(), activity: Date.now() };
+  const now = Date.now();
+  const room = { code, tokens: [randomUUID()], round: createRound(), activity: now, ...newYearMidnight(now, timeZone) };
   rooms.set(code, room);
   return room;
 }
@@ -78,7 +81,8 @@ const server = createServer(async (request, response) => {
       return response.end(data);
     }
     if (request.method === 'POST' && path === '/api/rooms') {
-      const room = createRoom();
+      const { timeZone } = await readJson(request);
+      const room = createRoom(timeZone);
       return json(response, 201, { token: room.tokens[0], state: state(room, 0) });
     }
     const route = /^\/api\/rooms\/(\d{6})(?:\/(join|answer|next|restart))?$/.exec(path);

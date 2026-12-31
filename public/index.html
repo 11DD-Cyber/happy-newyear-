@@ -15,8 +15,21 @@
 <body>
   <main class="shell">
     <header><img src="/images/icon-192.png" alt=""> <span>一二布布 · 跨年默契卷</span><button id="home" class="quiet" hidden>首页</button></header>
+    <aside id="countdown" class="countdown" hidden>
+      <div><strong id="countdown-title">跨年倒计时</strong><small id="countdown-zone"></small></div>
+      <time id="countdown-time" role="timer"></time>
+    </aside>
     <section id="screen" class="screen" aria-label="游戏"></section>
     <p id="status" role="status"></p>
   </main>
+  <dialog id="midnight" class="midnight" aria-labelledby="midnight-title">
+    <div class="fireworks" aria-hidden="true"></div>
+    <div class="midnight-message">
+      <div class="pair" aria-hidden="true"><img src="/images/yier.jpg" alt=""><span>✦</span><img src="/images/bubu.jpg" alt=""></div>
+      <p>00:00</p>
+      <h1 id="midnight-title">新年快乐！</h1>
+      <button id="back-to-game" class="primary">回到房间</button>
+    </div>
+  </dialog>
 </body>
 </html>
