@@ -31,3 +31,6 @@ npm start
 
 - [一二头像，堆糖](https://m-2.duitang.com/blog?id=1244316835)
 - [布布头像，堆糖](https://m-2.duitang.com/blog?id=1244316834)
+- [节庆动图，搜狐「一二布布过大年表情包」](https://www.sohu.com/a/853617655_100192528)
+- [「一把抱住」表情，MemeCub](https://memecub.com/zh/meme/tyoya73zreno)
+- [「第 18 弹」反应动图，微博 ye姝](https://www.sina.cn/news/detail/5319499521985308.html)

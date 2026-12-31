@@ -15,6 +15,13 @@ const staticFiles = new Map([
   ['/sw.js', ['sw.js', 'text/javascript; charset=utf-8']],
   ['/images/yier.jpg', ['images/yier.jpg', 'image/jpeg']],
   ['/images/bubu.jpg', ['images/bubu.jpg', 'image/jpeg']],
+  ['/images/yier-festive.gif', ['images/yier-festive.gif', 'image/gif']],
+  ['/images/bubu-festive.gif', ['images/bubu-festive.gif', 'image/gif']],
+  ['/images/bubu-waiting.gif', ['images/bubu-waiting.gif', 'image/gif']],
+  ['/images/celebration.gif', ['images/celebration.gif', 'image/gif']],
+  ['/images/celebration-yier.gif', ['images/celebration-yier.gif', 'image/gif']],
+  ['/images/match-hug.webp', ['images/match-hug.webp', 'image/webp']],
+  ['/images/match-reaction.gif', ['images/match-reaction.gif', 'image/gif']],
   ['/images/icon-192.png', ['images/icon-192.png', 'image/png']],
   ['/images/icon-512.png', ['images/icon-512.png', 'image/png']],
 ]);

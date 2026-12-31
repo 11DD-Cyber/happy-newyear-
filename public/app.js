@@ -61,7 +61,7 @@ function portrait(value, className = '') {
 }
 
 function pair() {
-  return `<div class="pair" aria-hidden="true">${portrait(0)}<span>✦</span>${portrait(1)}</div>`;
+  return `<div class="festival-pair" aria-hidden="true"><img src="/images/yier-festive.gif" alt=""><span>✦</span><img src="/images/bubu-festive.gif" alt=""></div>`;
 }
 
 function updateCountdown() {
@@ -134,7 +134,7 @@ function render() {
   if (!game.joined) {
     const invite = new URL('/', location.href);
     invite.searchParams.set('room', game.code);
-    screen.innerHTML = `<div class="intro">${pair()}<h1>等另一只熊</h1><p>请对方打开同一个 App，输入房间码。</p>
+    screen.innerHTML = `<div class="intro"><img class="waiting-sticker" src="/images/bubu-waiting.gif" alt=""><h1>等另一只熊</h1><p>请对方打开同一个 App，输入房间码。</p>
       <div class="room-code" aria-label="房间码">${game.code}</div>
       <button id="copy" class="primary">复制邀请链接</button>
       <input id="invite" aria-label="邀请链接" hidden readonly value="">
@@ -143,7 +143,7 @@ function render() {
     return;
   }
   if (game.done) {
-    screen.innerHTML = `<div class="intro finale">${pair()}<h1>默契出炉</h1><div class="score">${game.score}<small> / ${game.total}</small></div><p>你们有 ${game.score} 题指向了同一只熊。</p>
+    screen.innerHTML = `<div class="intro finale"><img class="waiting-sticker" src="/images/celebration.gif" alt=""><h1>默契出炉</h1><div class="score">${game.score}<small> / ${game.total}</small></div><p>你们有 ${game.score} 题指向了同一只熊。</p>
       ${game.player === 0 ? `<button id="restart" class="primary" ${busy ? 'disabled' : ''}>随机再来一局</button>` : '<p>等房主开启下一局。</p>'}</div>`;
     return;
   }
@@ -158,7 +158,8 @@ function render() {
     <div class="question"><h1>${game.question}</h1>
     ${game.answers
       ? `<div class="picks"><div><span>你选了</span>${portrait(game.answers[game.player])}</div><div><span>对方选了</span>${portrait(game.answers[1 - game.player])}</div></div>
-        <p class="feedback">${good}</p><button id="next" class="primary" ${busy || game.ready ? 'disabled' : ''}>${game.ready ? '等对方继续…' : game.index + 1 === game.total ? '查看成绩' : '下一题'}</button>`
+        <div class="reaction ${same ? 'reaction-match' : ''}"><img src="${same ? '/images/match-hug.webp' : '/images/match-reaction.gif'}" alt=""><p>${good}</p></div>
+        <button id="next" class="primary" ${busy || game.ready ? 'disabled' : ''}>${game.ready ? '等对方继续…' : game.index + 1 === game.total ? '查看成绩' : '下一题'}</button>`
       : `<div class="choices">${buttons}</div><p class="feedback">${game.ownChoice !== null ? '已锁定，等对方选好就揭晓。' : '点选一只熊。'}</p>`}
     </div>`;
 }
