@@ -168,6 +168,8 @@ function render() {
   if (view === rendered) return;
   rendered = view;
   home.hidden = !game;
+  document.querySelector('#park-entry').hidden = !game;
+
   document.body.classList.toggle('landing', !game);
   document.querySelector('header').hidden = !game;
   document.querySelector('#mode').textContent = game?.practice ? '单人试玩' : game?.joined ? '双人房 · ' + game.code : '';
@@ -178,7 +180,7 @@ function render() {
     screen.innerHTML = `<div class="hero">
       <div class="wordmark"><div class="eyebrow">✦　NEW YEAR’S EVE　✦</div>
       <h1>零点小镇</h1><div class="dedication">两个人的跨年夜</div></div>
-      <div class="menu"><a href="/ride" class="ride-link">❄　雪山过山车　 ›</a>
+      <div class="menu"><a href="/ride" class="ride-link">❄　双人雪地乐园　 ›</a>
         <button id="create" class="primary" ${disabled}>✦　创建双人房间　✦</button>
         <form id="join" class="join"><label class="sr-only" for="code">六位房间码</label><input id="code" name="code" inputmode="numeric" autocomplete="off" minlength="6" maxlength="6" pattern="[0-9]{6}" placeholder="输入六位房间码" required value="${roomCode}"><button ${disabled}>加入　›</button></form>
         <button id="practice" ${disabled}>单人试玩</button>
@@ -258,7 +260,7 @@ async function act(path, body = {}) {
   try {
     const data = await request(path, body);
     if (data.token) {
-      keepSession({ token: data.token, code: data.state.code });
+      keepSession({ token: data.token, code: data.state.code, practice: data.state.practice });
       const url = new URL(location.href);
       url.searchParams.set('room', data.state.code);
       history.replaceState(null, '', url);

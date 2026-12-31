@@ -1,3 +1,4 @@
+import { syncPark } from './park-server.mjs';
 import { createServer } from 'node:http';
 import { randomInt, randomUUID } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
@@ -9,6 +10,8 @@ const roundSize = 20;
 const roomLifetime = 12 * 60 * 60 * 1000;
 const staticFiles = new Map([
   ['/', ['index.html', 'text/html; charset=utf-8']],
+  ...['park.js','plush.js','gltf.js','garden.js','multiplayer.js'].map(name=>['/'+name,[name,'text/javascript; charset=utf-8']]),
+  ['/park.glb',['park.glb','model/gltf-binary']],
   ['/ride', ['ride.html', 'text/html; charset=utf-8']],
   ['/ride.js', ['ride.js', 'text/javascript; charset=utf-8']],
   ['/three.js', ['three.js', 'text/javascript; charset=utf-8']],
@@ -106,7 +109,7 @@ const server = createServer(async (request, response) => {
       const room = createRoom(timeZone, practice === true);
       return json(response, 201, { token: room.tokens[0], state: state(room, 0) });
     }
-    const route = /^\/api\/rooms\/(\d{6})(?:\/(join|hold|answer|next|restart))?$/.exec(path);
+    const route = /^\/api\/rooms\/(\d{6})(?:\/(join|park|hold|answer|next|restart))?$/.exec(path);
     if (!route) return json(response, 404, { error: '找不到这个页面。' });
     const [, code, action] = route;
     const room = rooms.get(code);
@@ -126,6 +129,7 @@ const server = createServer(async (request, response) => {
     if (request.method !== 'POST' || !action) return json(response, 405, { error: '这个操作暂不可用。' });
 
     const data = await readJson(request);
+    if (action === 'park') return json(response,200,syncPark(room,player,data));
     if (action === 'hold' && room.tokens.length === 2) {
       const now = Date.now();
       room.holds[player] = data.down === true ? now + 1800 : 0;

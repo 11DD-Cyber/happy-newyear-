@@ -1,3 +1,7 @@
+import {dress} from './plush.js';
+import {garden,ground} from './garden.js';
+import {connect,net} from './multiplayer.js';
+import {stations,near,allowed,spawn} from './park.js';
 import * as T from './three.js';
 
 const $ = id => document.getElementById(id);
@@ -16,10 +20,10 @@ addEventListener('resize',resize);
 let seed=784;
 const random=()=> (seed=seed*16807%2147483647)/2147483647;
 const PI=Math.PI, up=V(0,1,0);
-scene.fog=new T.FogExp2(0xcfbcdf,.0068);
-scene.add(new T.HemisphereLight(0xffe8ee,0x999adf,1.85));
-const sun=new T.DirectionalLight(0xffd4a1,2.25);
-sun.position.set(-70,55,-40);
+scene.fog=new T.FogExp2(0x635a99,.0093);
+scene.add(new T.HemisphereLight(0xbfd7ff,0x8c9ae7,1.54));
+const sun=new T.DirectionalLight(0xffd4a1,1.72);
+sun.position.set(10,35,50);
 scene.add(sun);
 
 // Paint the sky in view directions so the horizon stays fixed on steep drops.
@@ -29,12 +33,18 @@ const sky=new T.Mesh(new T.SphereGeometry(520,48,28),new T.ShaderMaterial({
   fragmentShader:`varying vec3 dir;
   void main(){
     vec3 d=normalize(dir);
-    vec3 c=mix(vec3(1.,.69,.53),vec3(.65,.54,.79),smoothstep(.0,.24,d.y));
-    c=mix(c,vec3(.12,.225,.51),smoothstep(.18,.62,d.y));
-    c=mix(c,vec3(.025,.055,.21),smoothstep(.5,1.,d.y));
-    float m=length(d-normalize(vec3(-.36,.44,-1.)));
+    vec3 c=mix(vec3(1.,.52,.44),vec3(.28,.24,.58),smoothstep(.0,.24,d.y));
+    c=mix(c,vec3(.035,.097,.31),smoothstep(.18,.62,d.y));
+    c=mix(c,vec3(.009,.026,.14),smoothstep(.5,1.,d.y));
+    float m=length(d-normalize(vec3(.29,.49,-1.)));
     c+=vec3(.48,.32,.12)*exp(-m*6.);
     c=mix(c,vec3(1.,.98,.86),1.-smoothstep(.069,.071,m));
+    float wave=.48+.12*sin(5.*d.x+3.*d.z)+.034*sin(d.x*15.);
+    float aurora=exp(-abs(d.y-wave)*13.)*(.65+.35*sin(d.x*98.+d.z*21.));
+    c+=vec3(.0,.38,.28)*aurora;
+    vec2 v=vec2(atan(d.x,d.z),asin(d.y))*117.;
+    float stars=fract(sin(dot(floor(v),vec2(41.31,71.12)))*4365.);
+    c+=smoothstep(.967,1.,stars)*(1.-smoothstep(.01,.17,length(fract(v)-.5)));
     gl_FragColor=vec4(c,1.);
   }`
 }));
@@ -72,8 +82,8 @@ const path=new T.CatmullRomCurve3([
  [12,36,-85],[22,9,-101],[32,4,-105],[49,7,-100],
  [61,15,-78],[55,17,-58],[31,6,-35],[26,5,-15],[44,13,9],
  [65,9,30],[57,5,53],[28,9,67],[-6,24,65],[-32,27,51],
- [-52,6,36],[-65,4,12],[-58,12,-16],[-39,18,-19],[-26,12,2],
- [-23,7,23],[-10,8,31],[-1,8,20],[0,8,9]
+ [-52,6,36],[-65,4,12],[-64,12,-19],[-52,18,-27],[-43,12,3],
+ [-39,7,32],[-10,8,39],[-1,8,20],[0,8,9]
 ].map(p=>V(...p)),true);
 path.arcLengthDivisions=3500;
 const length=path.getLength();
@@ -106,8 +116,6 @@ for(const sign of [-1,1]){
   }),true);
   scene.add(new T.Mesh(new T.TubeGeometry(curve,1050,.105,8,true),paint(0xf09b43)));
 }
-box(null,0xc1d8fc,0,-.6,0,600,1,600);
-shape(null,poleG,0x67b8dc,30,-.1,-61,40,.21,54);
 // Broken ridgelines and faceted snowfields
 for(let layer=0;layer<2;layer++){
   const vertices=[],colors=[],n=170, rows=[];
@@ -115,7 +123,7 @@ for(let layer=0;layer<2;layer++){
     rows[j]=[];
     for(let i=0;i<n;i++){
       const a=i*2*PI/n, b=a+j*.009;
-      const r=145+layer*64-j*12+random()*11;
+      const r=175+layer*64-j*12+random()*11;
       const height=48+layer*30+14*Math.sin(9*a)+10*Math.cos(17*a)+6*Math.sin(34*a);
       rows[j].push(V(r*Math.sin(b),(height+random()*19)*(1-j*.22)-3,r*Math.cos(b)-18));
     }
@@ -135,55 +143,113 @@ for(let layer=0;layer<2;layer++){
   geo.computeVertexNormals();
   scene.add(new T.Mesh(geo,new T.MeshStandardMaterial({vertexColors:true,side:T.DoubleSide,flatShading:true})));
 }
-function pine(x,z,h){
-  shape(null,poleG,0x493344,x,h*.2,z,h*.046,h*.4,h*.046);
-  shape(null,poleG,0x9eb6de,x,.005,z,h*.34,.02,h*.29);
-  for(let j=0;j<3;j++){
-    const width=h*(.28-.048*j),y=h*(.35+.215*j);
-    shape(null,pineG,0x154359,x,y,z,width,h*.47,width);
-    shape(null,pineG,snow,x,y+h*.06,z,width*.91,h*.425,width*.91);
+// Alpine terrain and ice share a height datum. The railway clearance is cut
+// into the snow before trees, contact shadows and drifts are scattered.
+function snowLevel(x,z){
+  const {sin,cos,hypot,max}=Math;
+  const shore=hypot((x-32)*.93,(z+62)*.73)-32+sin(x*.32)*2+cos(z*.22)*3;
+  const plaza=hypot(max(-x-35,0,x+1.48),max(-z-13,0,z-25.4));
+  if(plaza===0)return 8.17;
+  const hill=1.8+sin(.108*x)*cos(.132*z)*1.6+.74*cos(z*.197+x*.135)+.36*sin(.41*x-.22*z);
+  const valley=hill+max(0,hypot(x,z+20)-77)*.136;
+  return max(8.17-.59*plaza+.38*sin(z*.51)*Math.min(1,plaza),Math.min(shore*.58,valley));
+}
+const turf=new T.PlaneGeometry(310,310,242,242);
+turf.rotateX(-PI/2);
+const loc=turf.attributes.position, colors=[];
+for(let i=0;i<loc.count;i++){
+  const x=loc.getX(i),z=loc.getZ(i);
+  let y=snowLevel(x,z);
+  if(x>-73&&x<72&&z>-116&&z<80)for(const p of route){
+    const dx=p.x-x,dz=p.z-z;
+    if(dx*dx+dz*dz<22)y=Math.min(y,p.y-1.52+.084*(dx*dx+dz*dz));
   }
+  loc.setY(i,y);
+  const k=.93+.054*Math.sin(.38*x+.5*z)+random()*.025;
+  colors.push(.56*k,.706*k,k);
 }
-for(let i=0;i<1100;i++){
-  const x=random()*250-125,z=random()*270-150;
-  if(((x-30)/40)**2+((z+61)/54)**2<1 || route.some(v=>Math.hypot(v.x-x,v.z-z)<4)) continue;
-  pine(x,z,3+random()*12);
-}
-for(const [x,z] of [[-14,-27],[-23,-39],[15,20],[8,39],[-48,12],[41,40],[74,-89],[-14,-75]]){
-  box(null,0x794344,x,3,z,9,6,7);
-  for(const side of [-1,1]){
-    box(null,snow,x+side*2.6,7,z,6.6,.62,9,0,0,-side*.53);
-    for(const k of [-3,0,3]) box(null,gold,x+k,3.4,z+side*3.51,1.55,2,.1);
-    for(const k of [-2,2]) box(null,gold,x+side*4.51,3.4,z+k,.1,2,1.7);
-  }
-  box(null,0x794344,x,6,z,5,4,6.95);
-}
-// Boarding platform, garlands and lamps
-box(null,0x6c4542,-5,7.7,1,7.6,1,15);
-for(let i=0;i<30;i++) box(null,0xb38264,-5,8.2,i*.5-6.25,7.6,.2,.47);
-for(const x of [-8.6,1.65]){
-  for(let i=0;i<4;i++){
-    const z=i*4-6;
-    box(null,steel,x,10,z,.18,4,.18);
-    box(null,gold,x,12,z,.55,.85,.55);
-    shape(null,pineG,steel,x,12.65,z,.55,.5,.55);
-  }
-}
-for(let i=0;i<34;i++){
-  const x=-8.6+10.25*i/33;
-  const y=12-1.25*Math.sin(i*PI/33);
-  ball(null,i%3?gold:'#ff6642',x,y,-6,.105,.135,.105);
-  if(i) beam(V(x-10.25/33,12-1.25*Math.sin((i-1)*PI/33),-6),V(x,y,-6),.023,steel);
-}
-for(const [x,z] of [[-7,-5],[-7.3,6.8]]) {
-  for(let j=0;j<3;j++){
-    shape(null,pineG,0x17534b,x,9.75+j,z,1.65-j*.3,2.9,1.65-j*.3);
-    for(let k=0;k<16;k++){
-      const a=k*PI/8;
-      ball(null,k%2?gold:'#ff6050',x+(1.25-j*.23)*Math.cos(a),9.05+j+.13*Math.sin(3*a),z+(1.25-j*.23)*Math.sin(a),.085,.085,.085);
+turf.setAttribute('color',new T.Float32BufferAttribute(colors,3));
+turf.computeVertexNormals();
+scene.add(new T.Mesh(turf,new T.MeshStandardMaterial({vertexColors:true,roughness:1})));
+const lake=new T.Mesh(new T.PlaneGeometry(275,268), new T.ShaderMaterial({
+  vertexShader:`varying vec3 point;
+  void main(){point=(modelMatrix*vec4(position,1.)).xyz;
+  gl_Position=projectionMatrix*viewMatrix*vec4(point,1.);}`,
+  fragmentShader:`varying vec3 point;
+  void main(){
+    vec3 v=normalize(cameraPosition-point);
+    vec2 p=point.xz;
+    float wave=sin(p.x*.91+sin(p.y*3.3))*sin(p.y*4.1+p.x*.35)*.032;
+    float spec=pow(max(0.,dot(v,normalize(vec3(-.27,.48,.91)))),38.);
+    vec3 blue=mix(vec3(.061,.147,.365),vec3(.23,.736,.831),.37+.26*cos(p.x*.17+sin(p.y*.12))+.09*sin(.51*p.y));
+    blue+=spec*vec3(.97,.69,.41)*(.55+wave*12.)+wave;
+    blue+=.14*pow(1.-abs(v.y),2.);
+    gl_FragColor=vec4(blue,1.);
+  }`
+}));
+lake.rotation.x=-PI/2; lake.position.y=.17;scene.add(lake);
+
+function branchGeometry(tiers,count){
+  const pts=[],rgb=[];
+  function tri(a,b,c,color,shade){
+    for(const p of [a,b,c]){
+      pts.push(...p);rgb.push(color.r*shade,color.g*shade,color.b*shade);
     }
   }
-  ball(null,gold,x,13.35,z,.24,.33,.24);
+  for(let j=0;j<tiers;j++){
+    const f=j/tiers, base=.078+f*.73;
+    const radius=.277*(1-f*.76), height=.38-f*.119;
+    const n=count*2;
+    const branch=Array.from({length:n},(_,i)=>[
+      i*2*PI/n+j*1.93,radius*(i%2===0?.67+random()*.09:.88+random()*.18),
+      base+(i%2===0?.048:0)+random()*.018
+    ]);
+    const pt=(i,shrink,dy)=>[Math.sin(branch[i][0])*branch[i][1]*shrink,branch[i][2]+dy,Math.cos(branch[i][0])*branch[i][1]*shrink];
+    for(let i=0;i<n;i++){
+      const k=(i+1)%n;
+      const top=[0,base+height,0];
+      const shade=.7+.29*random();
+      const frost=new T.Color(j===tiers-1?0xfffaff:0xcadeff);
+      const deep=new T.Color(0x10354a);
+      tri(pt(i,1,0),pt(k,1,0),top,deep,shade);
+      tri(pt(i,.97,.041),pt(k,.97,.041),[0,top[1]+.035,0],frost,shade);
+      tri(pt(i,1,0),pt(k,1,0),pt(k,.94,.02),deep,.59);
+    }
+  }
+  const geo=new T.BufferGeometry();
+  geo.setAttribute('position',new T.Float32BufferAttribute(pts,3));
+  geo.setAttribute('color',new T.Float32BufferAttribute(rgb,3));geo.computeVertexNormals();
+  return geo;
+}
+const treeGeos=[branchGeometry(7,9),branchGeometry(5,7),branchGeometry(4,6)];
+const trees=[[],[],[]];
+for(let i=0;i<1440;i++){
+  const x=random()*240-120,z=random()*248-142;
+  if((x>-39&&x<5&&z>-17&&z<30)||route.some(p=>(p.x-x)**2+(p.z-z)**2<18))continue;
+  const h=2.7+random()**2*11,y=snowLevel(x,z);
+  if(y<1.1)continue;
+  const type=Math.hypot(x,z)>72?2:i%2;
+  trees[type].push(new T.Matrix4().makeScale(h,h,h).setPosition(x,y-.36,z));
+}
+for(const [i,items] of trees.entries()){
+  const obj=new T.InstancedMesh(treeGeos[i],new T.MeshLambertMaterial({vertexColors:true,side:T.DoubleSide}),items.length);
+  items.forEach((m,j)=>obj.setMatrixAt(j,m));scene.add(obj);
+}
+// Ice shelves, shoreline boulders and distant warm village windows
+for(let i=0;i<95;i++){
+  const a=i*.438;
+  const x=32+Math.sin(a)*(22+random()*11),z=-62+Math.cos(a)*(32+random()*14);
+  const r=.29+random()*1.73;
+  if(snowLevel(x,z)<.1)ball(null,0x9fddff,x,.17,z,r,.12,r*.61);
+}
+for(const [x,z] of [[-14,-27],[-23,-39],[15,20],[8,39],[-48,12],[41,40],[74,-89],[-14,-75],[-23,39],[-14,49],[-32,48],[31,26]]){
+  const y=snowLevel(x,z);
+  box(null,0x62314a,x,y+2.7,z,8,5.6,6);
+  for(const side of [-1,1]){
+    box(null,snow,x+side*2.32,y+6,z,5.7,.67,7.45,0,0,-side*.51);
+    for(const k of [-2.45,0,2.45]) box(null,gold,x+k,y+2.86,z+side*3.01,1.15,1.61,.1);
+    for(const k of [-1.34,1.34]) box(null,gold,x+side*4.01,y+2.86,z+k,.1,1.72,1.66);
+  }
 }
 const glowMap=document.createElement('canvas');
 glowMap.width=glowMap.height=64;
@@ -193,10 +259,11 @@ grad.addColorStop(.22,'#ffac4788');
 grad.addColorStop(1,'#ff873300');
 ctx.fillStyle=grad; ctx.fillRect(0,0,64,64);
 const lightMat=new T.SpriteMaterial({map:new T.CanvasTexture(glowMap),blending:T.AdditiveBlending,depthWrite:false,transparent:true});
+const park=await garden(scene,paint,shape,box,ball,beam,poleG,glowMap);
 for(const items of batches.values()){
   if(items[0].material===paint(gold)){
     for(const obj of items){
-      if(obj.scale.x<.12)continue;
+      if(obj.scale.x<.5||obj.scale.x>2)continue;
       const glow=new T.Sprite(lightMat);
       glow.position.copy(obj.position);
       const size=obj.scale.x*5;
@@ -209,34 +276,29 @@ for(const items of batches.values()){
 }
 batches.clear();
 
-const car=new T.Group(), rider=new T.Group();
-scene.add(car,rider);
-box(car,red,0,.52,0,1.92,.38,2.55);
-box(car,red,0,.89,-1.2,1.94,.7,.22);
-box(car,0xffae36,0,1.23,-1.2,1.97,.09,.25);
-box(car,steel,0,.87,.7,1.63,1.15,.3);
-box(car,steel,0,1.34,-.82,1.84,.09,.1);
-for(const sign of [-1,1]){
-  box(car,red,sign*.91,.83,0,.16,.65,2.38);
-  box(car,0xffbd55,sign*.91,1.16,0,.19,.07,2.38);
-}
-const boots=[];
-for(const side of [-1,1]){
-  boots.push(ball(rider,steel,side*.18,.14,-.05,.17,.15,.25));
-  ball(rider,0xcf3821,side*.39,.61,0,.15,.29,.16);
-  ball(rider,steel,side*.4,.42,-.07,.145,.15,.15);
-}
-ball(rider,0xe94926,0,.57,0,.42,.48,.38);
-ball(rider,0xffc358,0,.95,0,.44,.15,.42);
-ball(rider,0x173052,0,1.28,0,.5,.5,.48);
-ball(rider,0xfff4de,0,1.22,-.23,.43,.36,.34);
-for(const side of [-1,1]) ball(rider,0x13142b,side*.16,1.28,-.545,.046,.069,.045);
-ball(rider,0xff9b18,0,1.15,-.57,.107,.054,.083);
-ball(rider,0xcb202a,0,1.63,0,.48,.34,.48);
-ball(rider,snow,0,1.53,0,.536,.115,.52);
-ball(rider,snow,0,2,0,.154,.16,.154);
-box(rider,0xffb526,.16,.76,.408,.18,.46,.081,0,0,.22);
-const shade=shape(scene,poleG,0x735049,0,8.308,0,.48,.01,.32);
+const car=park.model('sled');
+car.position.set(0,8,0);
+const actors=['berry','mint'].map(name=>{
+  const root=new T.Group(), body=park.model(name);
+  dress(park.model,name,body);
+  const feet=[-.19,.19].map(x=>park.model(name+'Boot',x,0,0));
+  root.add(body,...feet);scene.add(root);
+  const shadow=new T.Mesh(new T.PlaneGeometry(1.69,1.24),new T.MeshBasicMaterial({
+    color:0x170e38,map:new T.CanvasTexture(glowMap),transparent:true,opacity:.83,depthWrite:false
+  }));
+  shadow.rotation.x=-PI/2;scene.add(shadow);
+  const wings=[-1,1].map(side=>{
+    const wing=park.model('wing',side*.236,.667,.28);
+    root.add(wing);return wing;
+  });
+  const halo=shape(root,new T.TorusGeometry(.386,.023,8,48),'#ffe597',0,2.48,0,1,1,1,Math.PI/2);
+  const dust=new T.BufferGeometry();
+  const tail=new Float32Array(64*3);
+  dust.setAttribute('position',new T.BufferAttribute(tail,3));
+  const trail=new T.Points(dust,new T.PointsMaterial({map:new T.CanvasTexture(glowMap),size:.15,color:name==='berry'?0xffcf8f:0x99fffb,transparent:true,opacity:.8,blending:T.AdditiveBlending,depthWrite:false}));
+  scene.add(trail);
+  return {root,body,feet,shadow,wings,halo,tail,trail};
+});
 const starShape=new T.Shape();
 for(let i=0;i<10;i++){
   const r=i%2?.22:.47,a=i*PI/5+PI/2;
@@ -262,102 +324,367 @@ snowGeo.setAttribute('position',new T.BufferAttribute(flakes,3));
 const flurry=new T.Points(snowGeo,new T.PointsMaterial({size:.075,color:0xffffff,transparent:true,opacity:.8}));
 scene.add(flurry);
 
-let riding=false,walking=false,first=true,distance=0,speed=0,lean=0,score=0,elapsed=0;
-const keys=new Set();
-const controls={arrowleft:'a',arrowright:'d',arrowup:'w',arrowdown:'s'};
-function key(e){return controls[e.key.toLowerCase()]||e.key.toLowerCase()}
+const pos=spawn(0), keys=new Set();
+let trip=null, pathTo=[], orbit=0, elevation=.149, first=false, lean=0, score=0, lastStart=0, hint='', hintEnd=0;
+$('swap').hidden=net.connected;
+$('swap').onclick=()=>{
+  if(net.connected||trip)return;
+  net.player=1-net.player;
+  $('swap').textContent=net.player?'换小兔':'换小猫';
+};
+const places=Object.keys(stations);
+for(const id of places){
+  const button=document.createElement('button');
+  button.innerHTML=stations[id].title+'<b></b>';button.id=id;
+  button.onclick=()=>navigate(id);
+  $('places').append(button);
+}
+function navigate(id){
+  const goal=stations[id];
+  const queue=[{x:Math.round(pos.x),z:Math.round(pos.z),steps:[]}],seen=new Set();
+  for(const node of queue){
+    const {x,z,steps}=node;
+    if(Math.hypot(goal.x-x,goal.z-z)<.81){pathTo=steps;return}
+    for(const [i,j] of [[1,0],[-1,0],[0,1],[0,-1],[1,1],[1,-1],[-1,1],[-1,-1]]){
+      const key=(x+i)+':'+(z+j);
+      if(!seen.has(key)&&allowed(x+i,z+j)&&allowed(x+i/2,z+j/2)){
+        seen.add(key);queue.push({x:x+i,z:z+j,steps:[...steps,[x+i,z+j]]});
+      }
+    }
+  }
+}
+function closest(){return places.find(id=>near(pos,id))}
+function board(){
+  if(trip){
+    if(!net.connected)endTrip();
+    return;
+  }
+  const id=closest();
+  if(!id)return;
+  pathTo=[];
+  if(net.connected){
+    net.action=net.state?.people[net.player].ready?'cancel':id;
+  }else begin({id,start:Date.now()+400});
+}
+let landing=false, climbTo=0, portrait=false;
+function toggleView(){
+  portrait=!portrait;
+  $('portrait').textContent=portrait?'返回跟随':'✧ 合照';
+  $('save').hidden=!portrait;
+}
+$('portrait').onclick=toggleView;
+$('save').onclick=()=>{
+  renderer.render(scene,camera);
+  renderer.domElement.toBlob(blob=>{
+    if(!blob)return;
+    const a=document.createElement('a');
+    a.href=URL.createObjectURL(blob);
+    a.download='星雪乐园-'+Date.now()+'.png';a.click();
+    setTimeout(()=>URL.revokeObjectURL(a.href),15000);
+  });
+};
+function fly(){
+  if(trip||net.connected&&!net.state)return;
+  if(portrait)toggleView();
+  pathTo=[];net.action='cancel';
+  if(!pos.height){pos.height=.02;climbTo=8;landing=false}
+  else {landing=!landing;climbTo=0}
+}
+$('fly').onclick=fly;
+function flight(dt,dx,dz){
+  const step=V(dx,0,dz).applyAxisAngle(up,orbit);
+  const lift=Number(keys.has('up'))-Number(keys.has('down'));
+  if(lift||dx||dz)landing=false;
+  if(lift)climbTo=0;
+  if(landing&&!allowed(pos.x,pos.z)){
+    const dest=V(-14-pos.x,0,12-pos.z);
+    step.copy(dest);
+  }
+  if(step.lengthSq()){
+    step.normalize().multiplyScalar(dt*(pos.height<3?5:13));
+    pos.x=T.MathUtils.clamp(pos.x+step.x,-76,76);
+    pos.z=T.MathUtils.clamp(pos.z+step.z,-110,76);
+    pos.yaw=Math.atan2(-step.x,-step.z);
+  }
+  // Clear the wheel, roofline and the coaster as the character glides past.
+  const low=allowed(pos.x,pos.z);
+  let floor=low?0:8.25;
+  if(Math.hypot(pos.x+15,pos.z+2)<3)floor=9.8;
+  const wheelDistance=Math.hypot(Math.max(0,Math.abs(pos.x+22)-10.8),pos.z+8.4);
+  if(!landing&&wheelDistance<6&&pos.z< -3)floor=Math.max(floor,22);
+  if(landing&&!low&&pos.z< -6)floor=Math.max(floor,22);
+  if(!low)for(const v of route){
+    if(Math.hypot(v.x-pos.x,v.z-pos.z)<4.5)floor=Math.max(floor,v.y-ground+4);
+  }
+  const auto=landing?-1:pos.height<climbTo?1:0;
+  const rate=lift||auto;
+  const safe=floor>pos.height?Math.min(floor,pos.height+dt*14):floor;
+  pos.height=T.MathUtils.clamp(pos.height+rate*dt*8.2,safe,54);
+  if(pos.height>=climbTo)climbTo=0;
+  if(pos.height===0){landing=false;orbit=0}
+}
+function flutter(a,air,t){
+  a.halo.visible=air;
+  a.halo.position.y=2.481+Math.sin(t*3)*.055;
+  a.wings.forEach((wing,k)=>{
+    const side=k?1:-1;
+    const other=actors[0]===a?actors[1]:actors[0];
+    const close=other.root.visible&&other.root.position.distanceTo(a.root.position)<2.86;
+    const inside=close&&(other.root.position.x-a.root.position.x)*side*(portrait?-1:1)>0;
+    const scale=air?(inside&&!portrait?.65:1.19):.586;
+    wing.scale.set(side*scale,scale,scale);
+    wing.rotation.z=side*(air?-.16+.165*Math.sin(t*6.9):-.22+.056*Math.sin(t*3));
+    wing.rotation.y=side*(air?-.23+.18*Math.cos(t*6.9):-.21);
+  });
+  a.trail.visible=air&&!portrait;
+  if(!air){a.tail.fill(0);return}
+  const {x,y,z}=a.root.position;
+  if(!a.tail[1])for(let i=0;i<192;i+=3)a.tail.set([x,y+.75,z],i);
+  a.tail.copyWithin(6,0,186);
+  for(const k of [-1,1]){
+    const point=a.root.localToWorld(V(k*(1+random()*.45),.8+random()*.42,.32));
+    a.tail.set(point.toArray(),k===1?3:0);
+  }
+  a.trail.geometry.attributes.position.needsUpdate=true;
+  a.trail.frustumCulled=false;
+}
+const key=e=>({arrowleft:'a',arrowright:'d',arrowup:'w',arrowdown:'s'}[e.key.toLowerCase()]||e.key.toLowerCase());
 onkeydown=e=>{
-  if(e.code==='Space'){e.preventDefault();if(!e.repeat) board()}
-  else if(key(e)==='v'&&!e.repeat) first=!first;
+  if($('room').open)return;
+  if(key(e)==='f'&&!e.repeat)fly();
+  else if(e.code==='Space'){e.preventDefault();if(pos.height)keys.add('up');else if(!e.repeat)board()}
+  else if(e.key==='Shift')keys.add('down');
+  else if(key(e)==='v'&&!e.repeat)first=!first;
   else keys.add(key(e));
 };
-onkeyup=e=>keys.delete(key(e));
+onkeyup=e=>keys.delete(e.code==='Space'?'up':e.key==='Shift'?'down':key(e));
 onblur=()=>keys.clear();
 for(const btn of document.querySelectorAll('[data-key]')){
   btn.onpointerdown=e=>{btn.setPointerCapture(e.pointerId);keys.add(btn.dataset.key)};
   btn.onlostpointercapture=()=>keys.delete(btn.dataset.key);
   btn.oncontextmenu=e=>e.preventDefault();
 }
-function ui(){
-  $('view').hidden=$('hud').hidden=!riding;
-  $('board').textContent=riding?'返回车站':'走到车旁';
-  $('info').textContent=riding?'左右倾身摘星　↑ 加速　↓ 刹车':'WASD 移动 · 靠近红车后按空格上车';
-  $('meter').style.width='0';
-}
-function station(finished=false){
-  riding=walking=false;
-  rider.visible=shade.visible=true;
-  $('info').hidden=false;
-  rider.position.set(-3.8,8.32,4.5);
-  rider.rotation.set(0,-.65,0);
-  car.position.copy(frame(0).p);car.quaternion.copy(frame(0).q);
-  stars.forEach(star=>star.mesh.visible=true);
-  ui();
-  if(finished) $('info').textContent='安全到站！  ★ '+score+' / 14　·　再来一圈？';
-}
-function near(){return rider.position.x>-2.6&&Math.abs(rider.position.z)<1.9}
-function board(){
-  if(riding) return station();
-  if(!near()){walking=true;return}
-  riding=true;walking=false;shade.visible=false;
-  distance=score=lean=elapsed=0;speed=5;
-  ui();
-}
 $('board').onclick=board;
 $('view').onclick=()=>first=!first;
-station();
-function walk(dt,dx,dz,t){
-  if(dx||dz)walking=false;
-  const pos=rider.position;
-  const step=walking?V(-1.8,8.32,0).sub(pos):V(dx,0,dz);
-  if(step.lengthSq()>.01){
-    rider.rotation.y=Math.atan2(-step.x,-step.z);
-    pos.addScaledVector(step.normalize(),dt*4.6);
-    pos.x=T.MathUtils.clamp(pos.x,-6,-1.75);
-    pos.z=T.MathUtils.clamp(pos.z,-5.8,7.5);
+const canvas=renderer.domElement;
+let drag;
+canvas.onpointerdown=e=>{canvas.setPointerCapture(e.pointerId);drag=[e.clientX,e.clientY]};
+canvas.onlostpointercapture=()=>drag=null;
+canvas.onpointermove=e=>{
+  if(!drag||trip)return;
+  orbit-=(e.clientX-drag[0])*.006;
+  elevation=T.MathUtils.clamp(elevation+(e.clientY-drag[1])*.004,.05,.82);
+  drag=[e.clientX,e.clientY];
+};
+function begin(next){
+  if(portrait)toggleView();
+  trip=next;lastStart=next.start;pathTo=[];score=0;lean=0;
+  stars.forEach(star=>star.mesh.visible=true);
+  for(const a of actors){
+    a.feet.forEach(foot=>{foot.position.z=0;foot.position.y=0});
+    a.body.position.y=0;
   }
-  boots.forEach((foot,i)=>foot.position.z=-.05+(step.lengthSq()?Math.sin(t*14+i*PI)*.16:0));
-  shade.position.set(pos.x,8.31,pos.z);
-  $('board').textContent=near()?'上车出发':walking?'前往车旁…':'走到车旁';
-  if(walking&&near()){walking=false;$('info').textContent='按空格出发 · V 切换视角'}
-  camera.up.copy(up);
-  camera.position.set(pos.x*.83-1,11.7,pos.z+5.6);
-  camera.lookAt(pos.x*.72,10.15,pos.z-2.3);
 }
-function ride(dt,dx,dz){
+function endTrip(){
+  hint=trip.id==='train'?'安全到站　★ '+score+' / 14':'旅程结束 · 继续逛逛吧';
+  hintEnd=performance.now()+4200;
+  trip=null;park.spin(0);car.position.set(0,8,0);car.rotation.set(0,0,0);
+  $('meter').style.width='0';
+  for(const a of actors){a.root.position.set(0,0,0);a.root.scale.setScalar(1)}
+  pos.lean=0;
+}
+function walk(dt,dx,dz,t){
+  if(dx||dz){pathTo=[];if(portrait)toggleView()}
+  if(pos.height)flight(dt,dx,dz);
+  else {
+  const step=V(dx,0,dz).applyAxisAngle(up,orbit);
+  if(pathTo.length){
+    const [x,z]=pathTo[0];
+    step.set(x-pos.x,0,z-pos.z);
+    if(step.length()<.33)pathTo.shift();
+  }
+  if(step.lengthSq()>.001){
+    step.normalize().multiplyScalar(dt*5.25);
+    pos.yaw=Math.atan2(-step.x,-step.z);
+    if(allowed(pos.x+step.x,pos.z))pos.x+=step.x;
+    if(allowed(pos.x,pos.z+step.z))pos.z+=step.z;
+  }
+  }
+  actors.forEach(({root,body,feet,shadow},i)=>{
+    const p=i===net.player?pos:net.state?.people[i];
+    root.visible=shadow.visible=!!p&&(i===net.player||Date.now()+net.offset-p.seen<4500);
+    actors[i].trail.visible=false;
+    if(!root.visible)return;
+    const air=p.height>0;
+    shadow.visible=!air;
+    const target=V(p.x,ground+(p.height||0)+(air?.11*Math.sin(t*3):0),p.z);
+    const moving=root.position.distanceTo(target)>.013;
+    root.position.lerp(target,i===net.player||!root.position.y?1:1-Math.exp(-15*dt));
+    root.rotation.set(0,portrait?PI:p.yaw,0);
+    if(air&&!portrait)root.rotateX(-.165);
+    flutter(actors[i],air,t);
+    shadow.position.set(root.position.x,ground+.02,root.position.z);
+    const phase=moving&&!air&&!portrait?Math.sin(t*15):0;
+    feet.forEach((foot,k)=>{foot.position.z=(k?1:-1)*phase*.183;foot.position.y=Math.max(0,(k?1:-1)*phase*.128)});
+    body.position.y=moving?.079*Math.abs(phase):.014*Math.sin(t*2.6);
+    body.rotation.z=phase*.064;
+  });
+  camera.up.copy(up);
+  const focus=V(pos.x,ground+1.32+pos.height,pos.z);
+  const arm=V(0,Math.sin(elevation),Math.cos(elevation)).applyAxisAngle(up,orbit);
+  let range=camera.aspect<1?7:6.65;
+  if(pos.height)arm.set(0,Math.sin(elevation+.37),Math.cos(elevation+.37)).applyAxisAngle(up,orbit);
+  for(let d=1.9;!pos.height&&d<range;d+=.24){
+    const x=focus.x+arm.x*d,z=focus.z+arm.z*d;
+    if((x< -25&&z>-4&&z<11)||(x>-8&&z>8&&z<16)||Math.hypot(x+15,z+2)<2||z< -7.8){range=d-.25;break}
+  }
+  camera.position.copy(focus).addScaledVector(arm,range);
+  camera.lookAt(focus.add(V(0,pos.height?.28:1.06,0)));
+  if(portrait){
+    const other=actors[1-net.player].root;
+    const together=other.visible&&other.position.distanceTo(actors[net.player].root.position)<4.25;
+    const center=actors[net.player].root.position.clone();
+    if(together)center.lerp(other.position,.5);
+    if(together){
+      const spread=pos.height?1.684:.913;
+      for(const [i,a] of actors.entries()){
+        a.root.position.set(center.x+(i?spread:-spread),center.y,center.z);
+        a.shadow.position.x=a.root.position.x;a.shadow.position.z=center.z;
+        a.root.rotateY(i?-.16:.16);
+      }
+    }
+    center.y+=1.18;
+    camera.position.copy(center).add(V(0,.28,together?Math.max(pos.height?4.51:3.45,(pos.height?5.45:3.18)/camera.aspect):Math.max(2.92,1.89/camera.aspect)));
+    camera.lookAt(center);
+  }
+  const id=closest(),peer=net.state?.people[1-net.player],me=net.state?.people[net.player];
+  for(const k of places){
+    const s=stations[k];
+    const distance=Math.round(Math.hypot(pos.x-s.x,pos.z-s.z));
+    $(k).lastChild.textContent=peer?.ready===k?'等你':distance+' m';
+    $(k).classList.toggle('on',id===k);
+  }
+  $('places').hidden=!!pos.height||portrait;
+  $('board').hidden=!id||!!pathTo.length||portrait;
+  $('fly').textContent=pos.height?(landing?'取消降落':'降落'):'✦ 展翅飞行';
+  $('ascend').hidden=$('descend').hidden=!pos.height;
+  $('board').textContent=me?.ready?'取消准备':id?(net.connected?'准备 · ':'体验 · ')+stations[id].title:'';
+  $('info').textContent=portrait?'星雪纪念照':pos.height?(landing?'正在返回安全落点':Math.round(pos.height)+' m　·　'+(innerWidth<680?'拖动转向':'空格上升　Shift 下降　F 降落')):me?.ready?'已准备，等对方到这里确认':peer?.ready?'对方在等你 · '+stations[peer.ready].title:
+    performance.now()<hintEnd?hint:pathTo.length?'正在前往 · 移动可取消':innerWidth<680?'拖动转视角 · 点设施自动前往':'WASD 移动　·　拖动转视角　·　点设施前往';
+}
+// Integrate downhill acceleration once, then sample the same timeline on both devices.
+const samples=[0];
+for(let v=6,s=0;s<length;){
+  v=T.MathUtils.clamp(v+(-9.81*frame(s).f.y-.003*v*v)/60,s<86?10:13,35);
+  if(s>length-28)v=Math.min(v,5+(length-s)*.47);
+  s+=v/60;samples.push(s);
+}
+function train(frac,dt,dx){
+  const offset=frac*(samples.length-1),index=Math.min(samples.length-2,Math.floor(offset));
+  const distance=T.MathUtils.lerp(samples[index],samples[index+1],offset-index);
   const {p,u,f,right,q}=frame(distance);
-  elapsed+=dt;
-  const accel=-9.81*f.y-.005*speed*speed+(dz<0?6:dz>0?-15:0);
-  speed=T.MathUtils.clamp(speed+accel*dt,distance<86?10:12,34);
-  if(distance>length-26) speed=Math.min(speed,4+(length-distance)*.48);
-  lean+=(dx-lean)*(1-Math.exp(-8*dt));
   car.position.copy(p);car.quaternion.copy(q);
-  rider.visible=!first;
-  rider.position.copy(p).addScaledVector(u,.65).addScaledVector(right,.42*lean);
-  rider.quaternion.copy(q);rider.rotateZ(-lean*.31);
+  lean+=(dx-lean)*(1-Math.exp(-9*dt));pos.lean=lean;
+  const seat=i=>net.connected?(i?1:-1)*.546:0;
+  actors.forEach(({root},i)=>{
+    const axis=i===net.player?lean:net.state?.people[i].lean||0;
+    root.scale.setScalar(.8);root.visible=(net.connected||i===net.player)&&(!first||i!==net.player);
+    root.position.copy(p).addScaledVector(u,.773).addScaledVector(right,seat(i)+.12*axis);
+    root.quaternion.copy(q);root.rotateZ(-axis*.244);
+  });
   camera.up.copy(u);
-  camera.position.copy(p).addScaledVector(u,first?1.96:3.5).addScaledVector(f,first ? .04 : -5.3).addScaledVector(right,lean*.6);
+  const shift=first?seat(net.player)+lean*.43:lean*.35;
+  camera.position.copy(p).addScaledVector(u,first?2.12:3.75).addScaledVector(f,first?.39:-5.82).addScaledVector(right,shift);
   const target=frame(distance+(first?6:4));
-  camera.lookAt(target.p.addScaledVector(target.u,first?1.57:1.05).addScaledVector(right,.73*lean));
+  camera.lookAt(target.p.addScaledVector(target.u,first?1.57:1.05).addScaledVector(right,shift));
   for(const star of stars){
-    if(star.mesh.visible&&Math.abs(star.at-distance)<2.6&&star.side*lean>.38){
+    if(star.mesh.visible&&Math.abs(star.at-distance)<3&&star.side*lean>.38){
       star.mesh.visible=false;score++;
       $('score').animate([{transform:'scale(1.35)',background:'#e69826'},{transform:'scale(1)'}],350);
     }
   }
   $('score').textContent='★  '+score+' / 14';
-  $('speed').textContent=Math.round(speed*3.6)+' km/h';
-  $('info').hidden=elapsed>5;
-  $('meter').style.width=100*distance/length+'%';
-  distance+=speed*dt;
-  if(distance>=length)station(true);
+  $('speed').textContent=Math.round((samples[index+1]-samples[index])*samples.length/34*3.6)+' km/h';
+}
+function wheel(frac){
+  park.spin(frac-Math.sin(frac*2*PI)/(2*PI));
+  const center=park.cabin.position;
+  actors.forEach(({root},i)=>{
+    root.visible=net.connected||i===net.player;
+    root.scale.setScalar(.86);root.position.copy(center).add(V(i?.642:-.642,.954,0));
+    root.rotation.set(0,PI+(i?-.164:.164),0);
+  });
+  camera.up.copy(up);
+  if(first){
+    camera.position.copy(center).add(V(0,2.47,.72));
+    camera.lookAt(-14,ground,16);
+  }else{
+    camera.position.copy(center).add(V(-.12,2.16,Math.max(4.67,2.75/camera.aspect)));
+    camera.lookAt(center.clone().add(V(0,1.91,0)));
+  }
+}
+const sparkPositions=new Float32Array(420*3);
+const sparks=new T.BufferGeometry();
+sparks.setAttribute('position',new T.BufferAttribute(sparkPositions,3));
+for(let i=0;i<420;i++){
+  const y=1-i/210,r=Math.sqrt(1-y*y);
+  sparkPositions.set([r*Math.cos(i*2.4),y,r*Math.sin(i*2.4)],3*i);
+}
+const bursts=Array.from({length:7},(_,i)=>{
+  const g=new T.Points(sparks,new T.PointsMaterial({color:[0xffbd67,0xff6688,0x55fff4][i%3],size:.22,transparent:true,depthWrite:false,blending:T.AdditiveBlending}));
+  g.visible=false;scene.add(g);return g;
+});
+function show(frac){
+  actors.forEach(({root},i)=>{
+    root.visible=net.connected||i===net.player;
+    root.position.set(-11+(i?.68:-.68),ground,6);root.rotation.set(0,0,0);
+  });
+  camera.up.copy(up);camera.position.set(-11,ground+1.01,10);camera.lookAt(-11,ground+3.39,4);
+  bursts.forEach((g,i)=>{
+    const age=(frac*13-i*.51)%3.57;
+    g.visible=age>=0&&age<2.66;
+    if(!g.visible)return;
+    g.position.set(-11+Math.sin(i*4)*14,ground+20+Math.cos(i*5)*5-age*age,-19-i%3*4);
+    g.scale.setScalar(7*(1-Math.exp(-age*2.6)));
+    g.material.opacity=1-age/2.66;
+  });
 }
 const clock=new T.Clock();
+connect(pos);
 renderer.setAnimationLoop(()=>{
-  const dt=Math.min(clock.getDelta(),.08), t=clock.elapsedTime;
+  const dt=Math.min(clock.getDelta(),.08), t=clock.elapsedTime,now=Date.now()+net.offset;
   const dx=Number(keys.has('d'))-Number(keys.has('a')), dz=Number(keys.has('s'))-Number(keys.has('w'));
-  if(riding)ride(dt,dx,dz);
-  else {$('info').hidden=false;walk(dt,dx,dz,t)}
+  if(net.state?.trip&&net.state.trip.start>lastStart)begin(net.state.trip);
+  const until=net.state?.midnight-now;
+  const celebrating=until<=0 && until>-13000;
+  if(celebrating && lastStart<net.state.midnight){
+    if(trip)endTrip();
+    begin({id:'show',start:net.state.midnight});
+  }
+  $('midnight').hidden=!(until<=60000&&until>-13000);
+  if(!$('midnight').hidden)$('midnight').textContent=until>0?'跨年倒计时　'+Math.ceil(until/1000):'新 年 快 乐';
+  if(trip?.id==='train'&&!net.connected&&now>trip.start){
+    trip.start+=dt*1000*dz*.46;
+  }
+  if(trip&&now>=trip.start+stations[trip.id].duration)endTrip();
+  for(const g of bursts)g.visible=false;
+  $('portrait').hidden=$('flight').hidden=!!trip;
+  $('swap').hidden=net.connected||!!trip||portrait;
+  $('view').hidden=!trip||trip.id==='show';
+  $('hud').hidden=trip?.id!=='train';
+  for(const k of ['w','s'])document.querySelector('[data-key='+k+']').style.visibility=trip&&net.connected?'hidden':'visible';
+  $('move').hidden=!!trip&&trip.id!=='train';
+  $('info').hidden=false;
+  if(trip){
+    const frac=Math.max(0,(now-trip.start)/stations[trip.id].duration);
+    $('places').hidden=true;$('board').hidden=net.connected;$('board').textContent='返回乐园';
+    $('info').textContent=now<trip.start?'即将出发':trip.id==='train'?(net.connected?'左右倾身收星 · V 切换视角':'左右摘星 · 上下变速 · V 切换视角'):stations[trip.id].title;
+    $('meter').style.width=100*frac+'%';
+    for(const a of actors){a.shadow.visible=false;a.body.rotation.z=0;flutter(a,false,t);a.wings.forEach(w=>w.visible=false)}
+    if(trip.id==='train')train(frac,dt,dx);
+    if(trip.id==='wheel')wheel(frac);
+    if(trip.id==='show')show(frac);
+  }else {for(const a of actors)a.wings.forEach(w=>w.visible=true);walk(dt,dx,dz,t)}
   sky.position.copy(camera.position);
   flurry.position.copy(camera.position);
   for(let i=1;i<flakes.length;i+=3){flakes[i]-=dt*1.8;if(flakes[i]<-36)flakes[i]=36}

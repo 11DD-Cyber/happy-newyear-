@@ -2,38 +2,66 @@
 <html lang="zh-CN">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>雪山过山车 · 零点小镇</title>
+<link rel="icon" href="/images/icon-192.png"><title>星雪乐园 · 零点小镇</title>
 <style>
 *{box-sizing:border-box;touch-action:none;user-select:none}
-body{margin:0;background:#1b2850;color:white;font:15px "Microsoft YaHei",sans-serif;overflow:hidden}
+body{margin:0;background:#101e42;color:white;font:14px "Microsoft YaHei",sans-serif;overflow:hidden}
 canvas{display:block}
-nav,footer,#hud{position:fixed;left:0;right:0;display:flex;align-items:center;justify-content:space-between;padding:clamp(14px,3vw,36px);gap:8px;pointer-events:none}
-nav{top:0;background:linear-gradient(#102249a8,transparent)}
-strong{font:700 clamp(20px,3vw,32px) STKaiti,KaiTi,serif;text-shadow:0 2px 8px #142043;letter-spacing:.1em}
-small{display:block;font:11px Georgia;letter-spacing:.28em;color:#ffdda7;margin-top:4px}
-button,a,#info,#hud span{background:#101e40cc;color:white;border:1px solid #fff6;border-radius:30px;box-shadow:0 4px 18px #11203e29;text-decoration:none;padding:11px 17px;font:inherit;pointer-events:auto}
+nav,footer,#hud{position:fixed;left:0;right:0;display:flex;align-items:center;justify-content:space-between;padding:clamp(14px,2.6vw,32px);gap:10px;pointer-events:none}
+nav{top:0;background:linear-gradient(#061430b3,transparent);align-items:flex-start}
+strong{font:700 clamp(21px,3vw,31px) STKaiti,KaiTi,serif;text-shadow:0 2px 8px #142043;letter-spacing:.12em}
+small{display:block;font:10px Georgia;letter-spacing:.29em;color:#ffdda7;margin-top:4px}
+button,a,#info,#hud span{background:#0b1e42d9;color:white;border:1px solid #ffebbd75;border-radius:30px;box-shadow:0 4px 18px #11203e29;text-decoration:none;padding:11px 17px;font:inherit;pointer-events:auto;backdrop-filter:blur(8px)}
 button,a{cursor:pointer}
-button:active,button.on{background:#e87a46}
+button:active,button.on{background:#bb6845}
 footer{bottom:0;background:linear-gradient(transparent,#09163566);align-items:end}
-#info{position:fixed;bottom:120px;left:50%;transform:translateX(-50%);white-space:nowrap;font-size:14px;pointer-events:none}
-#move{display:grid;grid-template-columns:repeat(3,49px);gap:5px}
-#move button{height:49px;padding:0;font-size:24px}
+#info{position:fixed;bottom:36px;left:50%;transform:translateX(-50%);white-space:nowrap;font-size:14px;pointer-events:none}
+#move{display:grid;grid-template-columns:repeat(3,46px);gap:4px}
+#move button{height:46px;padding:0;font-size:20px}
 [data-key=w]{grid-column:2}
 [data-key=a]{grid-column:1}
-#board{color:#3c2330;background:linear-gradient(#fff1c5,#ffbe64);font-weight:bold;min-width:120px;padding:15px}
-#hud{top:82px;justify-content:center}
+#board,#go{color:#3c2330;background:linear-gradient(#fff1c5,#ffbe64);font-weight:bold;min-width:118px;padding:15px}
+#hud{top:8px;justify-content:center}
 #hud span{font-variant-numeric:tabular-nums}
 #meter{position:fixed;top:0;left:0;height:4px;background:#ffda85}
+#status{display:block;margin-top:9px;letter-spacing:1px;font-size:13px;text-shadow:0 1px 4px #01112c}
+#tools{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}
+#places{display:grid;justify-items:end;gap:7px}
+#places button{font-size:13px}
+#places b{margin-left:12px;color:#ffdca0}
+dialog{color:#fff5da;background:#102142f7;border:1px solid #ffda9699;border-radius:20px;max-width:min(360px,93vw);text-align:center;padding:26px}
+dialog::backdrop{background:#040b224d;backdrop-filter:blur(6px)}
+dialog p{line-height:1.75;color:#d2dfef}
+input{display:block;user-select:text;background:#07132a;color:#fff;padding:13px;border-radius:8px;width:100%;font-size:16px;border:1px solid #fffc;margin:12px auto}
+#close{position:absolute;top:6px;right:8px;padding:4px 10px}
+#code{font:36px Georgia;letter-spacing:6px;color:#ffda97}
 [hidden]{display:none!important}
-@media(max-width:650px){#info{bottom:142px}nav button,nav a{font-size:13px;padding:9px 12px}#hud{top:60px}}
+#flight{display:flex;flex-direction:column;gap:7px;align-items:end}
+#flight button{color:#fff3cf;min-width:92px}
+#flight #fly{background:linear-gradient(#ffedbc,#ffc779);color:#493047}
+#right{display:grid;gap:7px;justify-items:end}
+#midnight{position:fixed;left:50%;top:18%;transform:translateX(-50%);font:700 clamp(24px,4vw,52px) STKaiti,KaiTi,serif;white-space:nowrap;color:#ffe5b7;text-shadow:0 1px 10px #352032;pointer-events:none}#save,#swap{position:fixed;top:174px;left:23px;color:#ffe496}#portrait{position:fixed;left:23px;top:126px}
+#info{bottom:19px}
+@media(max-width:900px){#info{bottom:6px;font-size:11px;padding:6px 12px}footer{padding-bottom:42px}#save,#swap{top:147px;left:12px;font-size:12px;padding:9px}#portrait{top:100px;left:12px;font-size:12px;padding:9px}nav button,nav a{font-size:12px;padding:9px 11px}#hud{top:75px}#places button{font-size:12px;padding:10px}#places b{margin-left:5px}}
+@media(max-height:510px){#info{bottom:5px}#hud{top:36px}}
 </style>
-<nav><div><strong>雪山过山车</strong><small>ALPINE EXPRESS</small></div><button id="view" hidden>切换视角</button><a href="/">返回小镇</a></nav>
+<nav><div><strong>星雪乐园</strong><small>STARRY ALPS</small><span id="status"></span></div><div id="tools"><button id="view" hidden>切换视角</button><button id="invite">双人联机</button><a href="/">回小镇</a></div></nav>
 <div id="hud" hidden><span id="speed"></span><span id="score"></span></div>
-<div id="meter"></div>
-<div id="info">正在铺设轨道…</div>
+<button id="portrait">✧ 合照</button><button id="swap" hidden>换小猫</button><button id="save" hidden>保存照片</button><span id="midnight" hidden></span><div id="meter"></div>
+<div id="info">正在点亮雪山…</div>
 <footer>
 <div id="move"><button data-key="w">↑</button><button data-key="a">←</button><button data-key="s">↓</button><button data-key="d">→</button></div>
-<button id="board">走到车旁</button>
+<div id="right"><div id="places"></div>
+<div id="flight"><button data-key="up" id="ascend" hidden>↑ 上升</button><button data-key="down" id="descend" hidden>↓ 下降</button><button id="fly">✦ 展翅飞行</button></div>
+<button id="board" hidden>上车出发</button></div>
 </footer>
+<dialog id="room">
+<button id="close">✕</button><h2>相约星雪乐园</h2>
+<div id="offline"><p>一人开房，另一人输入房间码。<br>到了设施旁，两人都点准备即可出发。</p>
+<button id="go">创建双人房间</button>
+<form id="join"><input name="room" inputmode="numeric" placeholder="六位房间码" pattern="[0-9]{6}" maxlength="6" required><button>加入房间</button></form></div>
+<div id="online" hidden><div id="code"></div><p>把房间码或邀请链接发给对方</p><input id="link" readonly><button id="copy">复制邀请</button> <button id="leave">退出房间</button></div>
+<p id="notice"></p>
+</dialog>
 <script type="module" src="/ride.js"></script>
 </html>
