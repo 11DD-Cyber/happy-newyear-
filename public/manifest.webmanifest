@@ -1,0 +1,14 @@
+{
+  "name": "一二布布跨年默契卷",
+  "short_name": "跨年默契卷",
+  "lang": "zh-CN",
+  "id": "/",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#191838",
+  "theme_color": "#191838",
+  "icons": [
+    {"src": "/images/icon-192.png", "sizes": "192x192", "type": "image/png"},
+    {"src": "/images/icon-512.png", "sizes": "512x512", "type": "image/png"}
+  ]
+}

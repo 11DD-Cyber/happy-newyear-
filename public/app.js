@@ -1,0 +1,194 @@
+const avatars = ['/images/yier.jpg', '/images/bubu.jpg'];
+const names = ['一二', '布布'];
+const screen = document.querySelector('#screen');
+const status = document.querySelector('#status');
+const home = document.querySelector('#home');
+const storedRoom = 'new-year-room';
+const query = new URLSearchParams(location.search);
+const roomCode = /^\d{6}$/.test(query.get('room') ?? '') ? query.get('room') : '';
+let session = null;
+let game = null;
+let busy = false;
+let timer;
+let actionVersion = 0;
+let rendered = '';
+
+try {
+  const saved = JSON.parse(localStorage.getItem(storedRoom));
+  if (saved && (!roomCode || roomCode === saved.code)) session = saved;
+} catch {
+  // A fresh session can start even if local storage is unavailable.
+}
+
+function keepSession(value) {
+  session = value;
+  try {
+    if (value) localStorage.setItem(storedRoom, JSON.stringify(value));
+    else localStorage.removeItem(storedRoom);
+  } catch {
+    // The current tab can still play with its in-memory session.
+  }
+}
+
+async function request(path, body) {
+  const headers = {};
+  if (session) headers.Authorization = 'Bearer ' + session.token;
+  if (body !== undefined) headers['Content-Type'] = 'application/json';
+  const response = await fetch(path, {
+    method: body === undefined ? 'GET' : 'POST', headers,
+    body: body === undefined ? undefined : JSON.stringify(body),
+    signal: AbortSignal.timeout(6500),
+  });
+  const data = await response.json();
+  if (!response.ok) throw Object.assign(new Error(data.error), { status: response.status });
+  return data;
+}
+
+function portrait(value, className = '') {
+  return `<img class="${className}" src="${avatars[value]}" alt="">`;
+}
+
+function pair() {
+  return `<div class="pair" aria-hidden="true">${portrait(0)}<span>✦</span>${portrait(1)}</div>`;
+}
+
+function render() {
+  const view = JSON.stringify({ game, busy });
+  if (view === rendered) return;
+  rendered = view;
+  home.hidden = !game;
+  if (!game) {
+    screen.innerHTML = `<div class="intro">${pair()}<h1>隔着屏幕<br><em>也有默契</em></h1><p>20 道题，看看你们会指向哪只熊。</p>
+      <button id="create" class="primary" ${busy ? 'disabled' : ''}>创建双人房间</button>
+      <form id="join" class="join"><label class="sr-only" for="code">六位房间码</label><input id="code" name="code" inputmode="numeric" autocomplete="off" minlength="6" maxlength="6" pattern="[0-9]{6}" placeholder="输入六位房间码" required value="${roomCode}"><button ${busy ? 'disabled' : ''}>加入</button></form></div>`;
+    return;
+  }
+  if (!game.joined) {
+    const invite = new URL('/', location.href);
+    invite.searchParams.set('room', game.code);
+    screen.innerHTML = `<div class="intro">${pair()}<h1>等另一只熊</h1><p>请对方打开同一个 App，输入房间码。</p>
+      <div class="room-code" aria-label="房间码">${game.code}</div>
+      <button id="copy" class="primary">复制邀请链接</button>
+      <input id="invite" aria-label="邀请链接" hidden readonly value="">
+      </div>`;
+    screen.querySelector('#invite').value = invite.href;
+    return;
+  }
+  if (game.done) {
+    screen.innerHTML = `<div class="intro finale">${pair()}<h1>默契出炉</h1><div class="score">${game.score}<small> / ${game.total}</small></div><p>你们有 ${game.score} 题指向了同一只熊。</p>
+      ${game.player === 0 ? `<button id="restart" class="primary" ${busy ? 'disabled' : ''}>随机再来一局</button>` : '<p>等房主开启下一局。</p>'}</div>`;
+    return;
+  }
+  const same = game.answers?.[0] === game.answers?.[1];
+  const buttons = avatars.map((_, index) => {
+    const disabled = busy || game.ownChoice !== null;
+    return `<button class="choice ${game.ownChoice === index ? 'selected' : ''}" data-choice="${index}" aria-label="${names[index]}" ${disabled ? 'disabled' : ''}>${portrait(index)}</button>`;
+  }).join('');
+  const good = same ? '选到了同一只熊！' : '这题各有各的答案。';
+  screen.innerHTML = `<div class="progress-line"><span>第 ${game.index + 1} / ${game.total} 题</span><span>默契 ${game.score}</span></div>
+    <progress max="${game.total}" value="${game.index + 1}" aria-label="答题进度"></progress>
+    <div class="question"><h1>${game.question}</h1>
+    ${game.answers
+      ? `<div class="picks"><div><span>你选了</span>${portrait(game.answers[game.player])}</div><div><span>对方选了</span>${portrait(game.answers[1 - game.player])}</div></div>
+        <p class="feedback">${good}</p><button id="next" class="primary" ${busy || game.ready ? 'disabled' : ''}>${game.ready ? '等对方继续…' : game.index + 1 === game.total ? '查看成绩' : '下一题'}</button>`
+      : `<div class="choices">${buttons}</div><p class="feedback">${game.ownChoice !== null ? '已锁定，等对方选好就揭晓。' : '点选一只熊。'}</p>`}
+    </div>`;
+}
+
+function queuePoll() {
+  clearTimeout(timer);
+  if (!session) return;
+  timer = setTimeout(refresh, 850);
+}
+
+async function refresh() {
+  const active = session;
+  const version = actionVersion;
+  if (!active || busy) return queuePoll();
+  try {
+    const data = await request('/api/rooms/' + active.code);
+    if (session !== active || version !== actionVersion || busy) return;
+    game = data;
+    status.textContent = '';
+    render();
+  } catch (error) {
+    if (session !== active || version !== actionVersion) return;
+    status.textContent = error.status ? error.message : '连接断开，正在重连…';
+    if ([401, 404].includes(error.status)) {
+      keepSession(null);
+      game = null;
+      render();
+    }
+  } finally {
+    queuePoll();
+  }
+}
+
+async function act(path, body = {}) {
+  if (busy) return;
+  const codeInput = screen.querySelector('#code')?.value;
+  busy = true;
+  actionVersion++;
+  clearTimeout(timer);
+  status.textContent = '';
+  render();
+  try {
+    const data = await request(path, body);
+    if (data.token) {
+      keepSession({ token: data.token, code: data.state.code });
+      const url = new URL(location.href);
+      url.searchParams.set('room', data.state.code);
+      history.replaceState(null, '', url);
+    }
+    game = data.state ?? data;
+  } catch (error) {
+    status.textContent = error.status ? error.message : '连接失败，请重试。';
+  } finally {
+    busy = false;
+    render();
+    if (!game && codeInput) screen.querySelector('#code').value = codeInput;
+    queuePoll();
+  }
+}
+
+screen.addEventListener('submit', event => {
+  event.preventDefault();
+  const code = new FormData(event.target).get('code');
+  if (/^\d{6}$/.test(code)) act(`/api/rooms/${code}/join`);
+});
+
+screen.addEventListener('click', async event => {
+  const button = event.target.closest('button');
+  if (!button) return;
+  if (button.id === 'create') return act('/api/rooms');
+  if (button.id === 'copy') {
+    const invite = screen.querySelector('#invite');
+    try {
+      await navigator.clipboard.writeText(invite.value);
+      status.textContent = '邀请链接已复制。';
+    } catch {
+      invite.hidden = false;
+      invite.focus();
+      invite.select();
+      status.textContent = '长按链接复制，或直接分享房间码。';
+    }
+    return;
+  }
+  if (!game) return;
+  const base = '/api/rooms/' + game.code;
+  const current = { round: game.round, index: game.index };
+  if (button.dataset.choice !== undefined) return act(base + '/answer', { ...current, choice: Number(button.dataset.choice) });
+  if (button.id === 'next') return act(base + '/next', current);
+  if (button.id === 'restart') return act(base + '/restart', current);
+});
+
+home.addEventListener('click', () => {
+  if (busy) return;
+  if (!confirm('返回首页后会清除本机的房间记录，确定退出吗？')) return;
+  keepSession(null);
+  location.replace('/');
+});
+
+render();
+if (session) refresh();
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {});

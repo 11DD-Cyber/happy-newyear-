@@ -1,0 +1,138 @@
+import { createServer } from 'node:http';
+import { randomInt, randomUUID } from 'node:crypto';
+import { readFile } from 'node:fs/promises';
+
+const questions = JSON.parse(await readFile(new URL('./questions.json', import.meta.url), 'utf8'));
+const rooms = new Map();
+const roundSize = 20;
+const roomLifetime = 12 * 60 * 60 * 1000;
+const staticFiles = new Map([
+  ['/', ['index.html', 'text/html; charset=utf-8']],
+  ['/app.js', ['app.js', 'text/javascript; charset=utf-8']],
+  ['/style.css', ['style.css', 'text/css; charset=utf-8']],
+  ['/manifest.webmanifest', ['manifest.webmanifest', 'application/manifest+json']],
+  ['/sw.js', ['sw.js', 'text/javascript; charset=utf-8']],
+  ['/images/yier.jpg', ['images/yier.jpg', 'image/jpeg']],
+  ['/images/bubu.jpg', ['images/bubu.jpg', 'image/jpeg']],
+  ['/images/icon-192.png', ['images/icon-192.png', 'image/png']],
+  ['/images/icon-512.png', ['images/icon-512.png', 'image/png']],
+]);
+
+function createRound() {
+  const deck = [...questions];
+  for (let index = 0; index < roundSize; index++) {
+    const other = randomInt(index, deck.length);
+    [deck[index], deck[other]] = [deck[other], deck[index]];
+  }
+  return { id: randomUUID(), questions: deck.slice(0, roundSize), index: 0, answers: [], ready: new Set() };
+}
+
+function state(room, player) {
+  const round = room.round;
+  const answers = round.answers[round.index] ?? [];
+  const revealed = answers[0] !== undefined && answers[1] !== undefined;
+  return {
+    player, code: room.code, joined: room.tokens.length === 2, round: round.id,
+    index: round.index, total: roundSize, question: round.questions[round.index],
+    ownChoice: answers[player] ?? null, answers: revealed ? answers : null,
+    ready: round.ready.has(player),
+    score: round.answers.filter(([first, second]) => first !== undefined && first === second).length,
+    done: round.index === roundSize,
+  };
+}
+
+function json(response, status, payload) {
+  response.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
+  response.end(JSON.stringify(payload));
+}
+
+async function readJson(request) {
+  let input = '';
+  for await (const chunk of request) {
+    input += chunk;
+    if (input.length > 4096) return {};
+  }
+  try {
+    const data = JSON.parse(input);
+    return data && typeof data === 'object' ? data : {};
+  } catch {
+    return {};
+  }
+}
+
+function createRoom() {
+  let code;
+  do { code = String(randomInt(100000, 1000000)); } while (rooms.has(code));
+  const room = { code, tokens: [randomUUID()], round: createRound(), activity: Date.now() };
+  rooms.set(code, room);
+  return room;
+}
+
+const server = createServer(async (request, response) => {
+  try {
+    const path = new URL(request.url, 'http://localhost').pathname;
+    const asset = request.method === 'GET' && staticFiles.get(path);
+    if (asset) {
+      const data = await readFile(new URL('./public/' + asset[0], import.meta.url));
+      response.writeHead(200, { 'Content-Type': asset[1], 'Cache-Control': 'no-cache' });
+      return response.end(data);
+    }
+    if (request.method === 'POST' && path === '/api/rooms') {
+      const room = createRoom();
+      return json(response, 201, { token: room.tokens[0], state: state(room, 0) });
+    }
+    const route = /^\/api\/rooms\/(\d{6})(?:\/(join|answer|next|restart))?$/.exec(path);
+    if (!route) return json(response, 404, { error: '找不到这个页面。' });
+    const [, code, action] = route;
+    const room = rooms.get(code);
+    if (!room) return json(response, 404, { error: '房间不存在，请检查房间码或重新开一局。' });
+
+    if (request.method === 'POST' && action === 'join') {
+      if (room.tokens.length === 2) return json(response, 409, { error: '这个房间已经有两个人了。' });
+      room.tokens.push(randomUUID());
+      room.activity = Date.now();
+      return json(response, 200, { token: room.tokens[1], state: state(room, 1) });
+    }
+
+    const player = room.tokens.findIndex(token => request.headers.authorization === 'Bearer ' + token);
+    if (player < 0) return json(response, 401, { error: '请重新加入房间。' });
+    room.activity = Date.now();
+    if (request.method === 'GET' && !action) return json(response, 200, state(room, player));
+    if (request.method !== 'POST' || !action) return json(response, 405, { error: '这个操作暂不可用。' });
+
+    const data = await readJson(request);
+    const round = room.round;
+    if (room.tokens.length < 2 || data.round !== round.id || data.index !== round.index) {
+      return json(response, 200, state(room, player));
+    }
+    if (action === 'restart' && player === 0 && round.index === roundSize) {
+      room.round = createRound();
+    }
+    if (round.index < roundSize) {
+      if (action === 'answer' && (data.choice === 0 || data.choice === 1)) {
+        const answers = round.answers[round.index] ??= [];
+        answers[player] ??= data.choice;
+      }
+      if (action === 'next' && state(room, player).answers) {
+        round.ready.add(player);
+        if (round.ready.size === 2) {
+          round.index++;
+          round.ready.clear();
+        }
+      }
+    }
+    return json(response, 200, state(room, player));
+  } catch (error) {
+    console.error(error);
+    if (!response.headersSent) json(response, 500, { error: '服务暂时不可用，请重试。' });
+  }
+});
+
+setInterval(() => {
+  for (const [code, room] of rooms) {
+    if (Date.now() - room.activity > roomLifetime) rooms.delete(code);
+  }
+}, 60_000).unref();
+
+const port = Number(process.env.PORT ?? '8787');
+server.listen(port, '0.0.0.0', () => console.log('http://localhost:' + port));
